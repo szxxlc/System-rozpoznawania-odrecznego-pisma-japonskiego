@@ -2,7 +2,12 @@
 
 Wspólne kontrakty używane przez frontend, backend i część AI – jedno źródło prawdy:
 
-- `classes.json` – zestaw klas (znaki, romaji, stałe identyfikatory, wersja zestawu) – zadanie #2,
-- `sample.schema.json` – schemat zapisywanej próbki (JSON Schema) – zadanie #3.
+- `classes.json` – zestaw klas `kana92-v1` (92 kana, stałe identyfikatory),
+- `sample.schema.json` – schemat zapisywanej próbki (JSON Schema),
+- `sample_validation.py` – walidacja próbki (schemat + reguły dodatkowe), do użycia w backendzie i `ml/`,
+- `examples/` – przykładowe próbki poprawne i niepoprawne,
+- `tests/` – testy kontraktu (`python -m pytest shared`).
+
+Opis pól i zasad: [docs/kontrakt-danych.md](../docs/kontrakt-danych.md).
 
 Zmiana któregoś z tych plików wymaga podniesienia wersji i sprawdzenia wszystkich trzech części.
