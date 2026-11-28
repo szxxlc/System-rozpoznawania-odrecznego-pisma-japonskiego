@@ -1,0 +1,60 @@
+# Kontrakt danych
+
+Wspólny format danych dla frontendu, backendu i części AI. Pliki źródłowe:
+
+- [`shared/classes.json`](../shared/classes.json) – zestaw klas,
+- [`shared/sample.schema.json`](../shared/sample.schema.json) – schemat próbki (JSON Schema 2020-12),
+- [`shared/sample_validation.py`](../shared/sample_validation.py) – walidacja (schemat + reguły dodatkowe),
+- [`shared/examples/`](../shared/examples/) – przykłady poprawne i niepoprawne (dane syntetyczne).
+
+## Zestaw klas `kana92-v1`
+
+- 92 podstawowe znaki: 46 hiragany (`id` 0–45) i 46 katakany (`id` 46–91), w kolejności gojūon (a, i, u, e, o, ka, …, wa, wo, n).
+- Hiragana o `id = k` i katakana o `id = k + 46` mają to samo romaji.
+- **Identyfikatory są stałe** – nie zmieniamy kolejności ani nie używamy ponownie numerów. Nowy zestaw = nowa wersja (`class_set_version`).
+- Wszystkie 92 klasy są aktywne przy zbieraniu danych: każda osoba pisze pełny zestaw, żeby dane od pierwszych autorów nadawały się do późniejszych eksperymentów na wszystkich klasach. Wstępne eksperymenty na mniejszej liczbie klas robimy przez filtrowanie w `ml/`, nie przez ograniczanie zbierania.
+
+## Próbka
+
+Jedna próbka = jeden napisany znak z **pełną trajektorią online**.
+
+| Część | Kto ustawia | Zawartość |
+|---|---|---|
+| identyfikatory i wersje | frontend | `sample_id` (UUID tworzony przez klienta – ponowne wysłanie nie tworzy duplikatu), `session_id`, pseudonimowy `writer_id`, `created_at` (UTC), `app_version`, `class_set_version`, `consent_version` |
+| `task` | frontend | `expected_class_id`, `expected_character`, `mode` (`exercise` – z pamięci, `collection` – zbieranie danych), `reference_glyph_shown` (czy był widoczny wzorzec) |
+| `device`, `canvas` | frontend | `pointer_type` (`mouse` / `pen` / `touch`), rozmiar pola w px CSS, `device_pixel_ratio` |
+| `strokes` | frontend | kreski w kolejności pisania; punkt = `x`, `y` (surowe px CSS względem lewego górnego rogu pola), `t` (ms od pierwszego dotknięcia), `p` (nacisk 0–1 lub `null`) |
+| `clear_count`, `writer_info` | frontend | ile razy wyczyszczono pole; opcjonalnie ręka pisząca i poziom japońskiego |
+| `inference` | backend | predykcja modelu: `model_version` (`mock` bez prawdziwego modelu), klasa, `score`, `top_k`, czas |
+| `feedback` | backend (z decyzji użytkownika) | `ai_marked_correct`, `user_final_marked_correct` |
+| `review` | recenzent | `status` (`unreviewed` / `verified` / `rejected`), `verified_class_id`, `usable_for_training` |
+
+## Najważniejsze zasady
+
+1. **Surowe dane zostają surowe.** Współrzędne nie są normalizowane przy zapisie; normalizacja jest częścią preprocessingu w `ml/` i ma wersję.
+2. **Cztery różne informacje, cztery osobne pola:**
+   - `expected_character` – o co prosiła aplikacja (nie dowód, co napisano),
+   - `inference.predicted_character` – co rozpoznał model (zapisywane raz, nigdy nie nadpisywane),
+   - `feedback.user_final_marked_correct` – samoocena użytkownika (nie jest etykietą treningową),
+   - `review.verified_class_id` – co faktycznie napisano, po niezależnej weryfikacji (może być inny znak niż zadany).
+3. Do treningu trafiają tylko próbki z `review.status = verified` i `usable_for_training = true`.
+4. `score` to wynik modelu (np. softmax), **nie** skalibrowane prawdopodobieństwo.
+5. Tryb `collection` (z widocznym wzorcem) i `exercise` (z pamięci) to różne warunki zbierania – w analizach rozdzielamy je lub raportujemy.
+6. Mysz zwraca stały nacisk (0,5) – nacisk ma sens tylko dla `pen`.
+
+## Reguły sprawdzane poza schematem
+
+`validate_sample()` zwraca listę problemów (pusta = poprawna próbka). Oprócz schematu sprawdza:
+
+- zgodność `class_set_version` z `classes.json`, istnienie klas i zgodność `id` ↔ znak,
+- czas niemalejący w obrębie kresek i między kreskami,
+- punkty bardzo daleko poza polem pisania (ponad 50% jego rozmiaru),
+- spójność `ai_marked_correct` z predykcją i zadaniem.
+
+## Testy
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r shared/requirements.txt   # Windows
+python -m pytest shared
+```
