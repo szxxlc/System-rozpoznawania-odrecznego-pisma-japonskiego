@@ -1,0 +1,49 @@
+# --- Handwriting data: NEVER commit (public repository, data from participants) ---
+data/
+datasets/
+exports/
+*.sqlite
+*.sqlite3
+*.db
+
+# --- Model artifacts and experiment outputs ---
+ml/experiments/*/
+!ml/experiments/.gitkeep
+*.keras
+*.h5
+*.tflite
+saved_models/
+checkpoints/
+
+# --- Secrets and local configuration ---
+.env
+.env.*
+!.env.example
+
+# --- Local, personal files (notes, helper scripts) ---
+.local/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# --- Node / frontend ---
+node_modules/
+dist/
+build/
+.vite/
+npm-debug.log*
+
+# --- Editors / OS ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
