@@ -8,8 +8,7 @@
 
 @layer base {
   body {
-    @apply min-h-screen bg-linear-to-b from-momo-pink/50 to-momo-pink/40 text-slate-800 antialiased;
-    background-attachment: fixed;
+    @apply text-slate-800 antialiased;
   }
 
   :focus-visible {

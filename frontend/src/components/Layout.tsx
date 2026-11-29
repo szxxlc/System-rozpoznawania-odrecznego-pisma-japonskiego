@@ -7,7 +7,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 export default function Layout() {
   return (
-    <>
+    <div className="min-h-screen bg-linear-to-b from-momo-pink/50 to-momo-pink/40">
       <header className="sticky top-0 z-10 bg-momo-green/95 shadow">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2">
           <NavLink to="/" aria-label="MOMO – strona główna">
@@ -34,6 +34,6 @@ export default function Layout() {
       <footer className="mx-auto max-w-6xl px-4 pb-6 text-center">
         <ApiStatus />
       </footer>
-    </>
+    </div>
   )
 }
