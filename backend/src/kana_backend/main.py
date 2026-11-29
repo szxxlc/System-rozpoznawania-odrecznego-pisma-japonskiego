@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from kana_ml.inference import Predictor, load_predictor
 
 from kana_backend.body_limit import BodyLimitMiddleware
 from kana_backend.config import Settings
@@ -15,8 +16,10 @@ from kana_backend.db import create_db_engine, create_session_factory, create_tab
 from kana_backend.samples import router as samples_router
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, predictor: Predictor | None = None) -> FastAPI:
     settings = settings or Settings()
+    # Passed explicitly: values from .env do not reach os.environ, which kana_ml reads.
+    predictor = predictor or load_predictor(settings.predictor)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -28,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="Kana backend", lifespan=lifespan)
+    app.state.predictor = predictor
     app.add_middleware(BodyLimitMiddleware, max_body_bytes=settings.max_body_bytes)
     app.add_middleware(
         CORSMiddleware,

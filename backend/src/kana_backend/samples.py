@@ -1,13 +1,17 @@
 """Sample submission endpoint."""
 
 import json
+import logging
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from sample_validation import validate_sample
+from sqlalchemy import update
 from sqlalchemy.dialects.sqlite import insert
 
 from kana_backend.db import Sample
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
@@ -57,3 +61,46 @@ async def submit_sample(request: Request) -> JSONResponse:
     return JSONResponse(
         {"detail": "sample_id already exists with different content"}, status_code=409
     )
+
+
+def _not_found() -> JSONResponse:
+    return JSONResponse({"detail": "sample not found"}, status_code=404)
+
+
+def _prediction_failed() -> JSONResponse:
+    return JSONResponse({"detail": "prediction failed"}, status_code=503)
+
+
+# Sync endpoint on purpose: it runs in a threadpool, so a real model cannot block the event loop.
+@router.post("/samples/{sample_id}/predict")
+def predict_sample(sample_id: str, request: Request) -> JSONResponse:
+    with request.app.state.session_factory() as session:
+        stored = session.get(Sample, sample_id)
+        if stored is None:
+            return _not_found()
+        if stored.inference is not None:
+            return JSONResponse(stored.inference)
+        submission = stored.submission
+
+        try:
+            inference = request.app.state.predictor.predict(submission).to_inference()
+        except Exception:
+            logger.exception("prediction failed for sample %s", sample_id)
+            return _prediction_failed()
+        errors = validate_sample({**submission, "inference": inference})
+        if errors:
+            logger.error("predictor returned an invalid inference for %s: %s", sample_id, errors)
+            return _prediction_failed()
+
+        statement = (
+            update(Sample)
+            .where(Sample.sample_id == sample_id, Sample.inference.is_(None))
+            .values(inference=inference)
+        )
+        if session.execute(statement).rowcount == 1:
+            session.commit()
+            return JSONResponse(inference)
+        # A concurrent request stored its prediction first; inference is immutable.
+        session.rollback()
+        session.refresh(stored)
+        return JSONResponse(stored.inference)
