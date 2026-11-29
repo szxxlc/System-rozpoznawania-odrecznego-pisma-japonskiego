@@ -1,6 +1,6 @@
 # backend
 
-API w Pythonie (FastAPI + SQLite): walidacja i trwały zapis próbek pisma. Później: predykcja przez adapter modelu, zapis oceny użytkownika, panel weryfikacji i eksport danych.
+API w Pythonie (FastAPI + SQLite): walidacja i trwały zapis próbek pisma, predykcja przez adapter modelu `kana-ml` (na razie atrapa) oraz zapis oceny użytkownika. Później: panel weryfikacji i eksport danych.
 
 - Każda wysłana próbka jest zapisywana **przed** wywołaniem modelu – błąd predykcji nie może zgubić danych.
 - Próbka jest walidowana wspólnym kodem z [`shared/`](../shared/) (pakiet `kana-shared`, instalowany jako edytowalny).
