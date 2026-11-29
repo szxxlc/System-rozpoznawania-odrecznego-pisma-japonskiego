@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kana-shared"
+version = "0.1.0"
+description = "Shared contract validation for kana handwriting samples"
+requires-python = ">=3.11"
+dependencies = [
+    "jsonschema>=4.23",
+    "rfc3339-validator>=0.1.4",
+]
+
+# The module reads JSON files lying next to its own file,
+# so it must be installed in editable mode.
+[tool.setuptools]
+py-modules = ["sample_validation"]
