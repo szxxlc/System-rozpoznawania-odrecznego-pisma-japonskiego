@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from kana_backend.body_limit import BodyLimitMiddleware
 from kana_backend.config import Settings
 from kana_backend.db import create_db_engine, create_session_factory, create_tables
 from kana_backend.samples import router as samples_router
@@ -27,6 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="Kana backend", lifespan=lifespan)
+    app.add_middleware(BodyLimitMiddleware, max_body_bytes=settings.max_body_bytes)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
