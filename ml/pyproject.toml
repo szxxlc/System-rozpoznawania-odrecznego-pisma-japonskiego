@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Online and offline recognition of handwritten Japanese kana: preprocessing, models, evaluation and the predictor used by the backend."
 requires-python = ">=3.11,<3.13"
 # Kept small on purpose: the backend installs this package only for the predictor.
-dependencies = ["kana-shared"]
+dependencies = ["kana-shared", "numpy>=1.26"]
 
 [project.optional-dependencies]
 qc = ["matplotlib>=3.8"]
