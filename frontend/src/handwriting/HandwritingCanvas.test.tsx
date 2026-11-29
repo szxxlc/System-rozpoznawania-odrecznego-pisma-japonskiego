@@ -1,0 +1,64 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import HandwritingCanvas, { type Drawing } from './HandwritingCanvas'
+
+const pointer = (extra: PointerEventInit = {}): PointerEventInit => ({
+  pointerId: 1,
+  pointerType: 'pen',
+  isPrimary: true,
+  button: 0,
+  pressure: 0.5,
+  clientX: 50,
+  clientY: 60,
+  ...extra,
+})
+
+function setup() {
+  const onChange = vi.fn<(d: Drawing) => void>()
+  render(<HandwritingCanvas onChange={onChange} />)
+  const canvas = screen.getByLabelText('Pole do pisania znaku')
+  const last = () => onChange.mock.lastCall![0]
+  return { canvas, onChange, last }
+}
+
+describe('HandwritingCanvas', () => {
+  it('renders a canvas and a clear button', () => {
+    const { canvas } = setup()
+    expect(canvas.tagName).toBe('CANVAS')
+    expect(screen.getByRole('button', { name: 'Wyczyść' })).toBeInTheDocument()
+  })
+
+  it('reports a recorded stroke', () => {
+    const { canvas, last } = setup()
+    fireEvent.pointerDown(canvas, pointer())
+    fireEvent.pointerMove(canvas, pointer({ clientX: 70, clientY: 80 }))
+    fireEvent.pointerUp(canvas, pointer({ clientX: 90, clientY: 100 }))
+
+    const drawing = last()
+    expect(drawing.pointerType).toBe('pen')
+    expect(drawing.canvas.width_css_px).toBe(360)
+    expect(drawing.strokes).toHaveLength(1)
+    expect(drawing.strokes[0].points.map((p) => [p.x, p.y, p.p])).toEqual([
+      [50, 60, 0.5],
+      [70, 80, 0.5],
+      [90, 100, 0.5],
+    ])
+  })
+
+  it('ignores moves without contact', () => {
+    const { canvas, onChange } = setup()
+    fireEvent.pointerMove(canvas, pointer({ button: -1 }))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('clears the drawing and counts the clears', async () => {
+    const { canvas, last } = setup()
+    fireEvent.pointerDown(canvas, pointer())
+    fireEvent.pointerUp(canvas, pointer())
+    expect(last().strokes).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Wyczyść' }))
+    expect(last()).toMatchObject({ strokes: [], pointerType: null, clearCount: 1 })
+  })
+})
