@@ -14,6 +14,7 @@ ml/experiments/*/
 *.tflite
 saved_models/
 checkpoints/
+qc-report/
 
 # --- Secrets and local configuration ---
 .env
