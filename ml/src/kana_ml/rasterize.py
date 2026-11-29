@@ -1,0 +1,117 @@
+"""Offline rasterization: the same trajectory rendered as a static image for image models.
+
+The image carries only the final shape: no time, no stroke order, no direction and no
+pressure (constant line width), so an online-vs-offline comparison isolates exactly
+the information that the trajectory adds. Rendering is analytic (distance of each
+pixel centre to the nearest segment), which gives deterministic anti-aliasing without
+extra dependencies.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+RASTER_VERSION = "offline-v1"
+
+
+@dataclass(frozen=True)
+class OfflineConfig:
+    size: int = 64            # output image is size x size
+    line_width: float = 2.0   # in output pixels, constant for every sample and device
+    margin: float = 4.0       # empty border in output pixels; the character fills the rest
+    version: str = field(default=RASTER_VERSION)
+
+    def __post_init__(self) -> None:
+        if self.size < 8:
+            raise ValueError("size must be at least 8")
+        if self.line_width <= 0:
+            raise ValueError("line_width must be positive")
+        if not 0 <= self.margin < self.size / 2 - 1:
+            raise ValueError("margin must leave room for the character")
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @property
+    def fingerprint(self) -> str:
+        raw = json.dumps(self.to_dict(), sort_keys=True).encode()
+        return f"{self.version}-{hashlib.sha256(raw).hexdigest()[:8]}"
+
+
+def _fit_to_image(sample: dict[str, Any], config: OfflineConfig) -> list[np.ndarray]:
+    """Stroke points in output pixel coordinates: centred, larger side scaled to size - 2*margin."""
+    strokes = [np.array([[p["x"], p["y"]] for p in s["points"]], dtype=np.float64) for s in sample["strokes"]]
+    allpts = np.concatenate(strokes)
+    lo, hi = allpts.min(axis=0), allpts.max(axis=0)
+    extent = float((hi - lo).max())
+    scale = (config.size - 2 * config.margin) / extent if extent > 0 else 1.0
+    center_in, center_out = (lo + hi) / 2, np.array([config.size / 2, config.size / 2])
+    return [(s - center_in) * scale + center_out for s in strokes]
+
+
+def _segments(strokes: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """Start and end points of all segments; a single-point stroke becomes a zero-length segment (a dot).
+    Segments never connect different strokes."""
+    starts, ends = [], []
+    for s in strokes:
+        if len(s) == 1:
+            starts.append(s)
+            ends.append(s)
+        else:
+            starts.append(s[:-1])
+            ends.append(s[1:])
+    return np.concatenate(starts), np.concatenate(ends)
+
+
+_SEGMENT_CHUNK = 128
+
+
+def _distance_to_segments(pix: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Distance from each pixel centre (P, 2) to the nearest of the segments a[i] -> b[i]."""
+    ab = b - a                                                             # (S, 2)
+    ab_len2 = np.einsum("ij,ij->i", ab, ab)
+    ap = pix[:, None, :] - a[None, :, :]                                   # (P, S, 2)
+    t = np.einsum("psk,sk->ps", ap, ab) / np.maximum(ab_len2, 1e-12)
+    t = np.where(ab_len2 > 0, np.clip(t, 0.0, 1.0), 0.0)
+    closest = a[None, :, :] + t[..., None] * ab[None, :, :]
+    return np.sqrt(((pix[:, None, :] - closest) ** 2).sum(axis=2)).min(axis=1)
+
+
+def rasterize(sample: dict[str, Any], config: OfflineConfig = OfflineConfig()) -> np.ndarray:
+    """Grayscale image (size, size), float32 in [0, 1]: white character (1) on black background (0)."""
+    a, b = _segments(_fit_to_image(sample, config))
+    n = config.size
+    ys, xs = np.mgrid[0:n, 0:n]
+    pix = np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], axis=1)           # pixel centres, (P, 2)
+
+    dist = np.full(len(pix), np.inf)
+    for start in range(0, len(a), _SEGMENT_CHUNK):  # chunks keep memory bounded for long samples
+        dist = np.minimum(dist, _distance_to_segments(pix, a[start:start + _SEGMENT_CHUNK],
+                                                      b[start:start + _SEGMENT_CHUNK]))
+
+    # full intensity inside the line, linear 1-pixel falloff at the edge (anti-aliasing)
+    img = np.clip(config.line_width / 2 + 0.5 - dist, 0.0, 1.0)
+    return img.reshape(n, n).astype(np.float32)
+
+
+def build_offline_dataset(samples: list[dict[str, Any]], config: OfflineConfig = OfflineConfig()) -> np.ndarray:
+    """Batch of shape (N, size, size, 1) for image models (channels-last, as Keras expects)."""
+    out = np.zeros((len(samples), config.size, config.size, 1), dtype=np.float32)
+    for i, sample in enumerate(samples):
+        out[i, :, :, 0] = rasterize(sample, config)
+    return out
+
+
+def save_png(image: np.ndarray, path: str | Path) -> Path:
+    """Save one rasterized image for preview or reports (requires the optional `qc` extra)."""
+    import matplotlib.image
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    matplotlib.image.imsave(path, np.squeeze(image), cmap="gray", vmin=0.0, vmax=1.0)
+    return path
