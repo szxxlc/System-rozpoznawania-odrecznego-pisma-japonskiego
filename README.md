@@ -25,7 +25,7 @@ Projekt realizowany w ramach kursu **Algorytmy sztucznej inteligencji w Przemyś
 
 ## Uruchomienie
 
-Instrukcje pojawią się wraz ze szkieletami aplikacji (zadania #6 i #7).
+Backend: [backend/README.md](backend/README.md). Frontend pojawi się wraz ze szkieletem aplikacji (zadanie #6).
 
 ## Dane
 
