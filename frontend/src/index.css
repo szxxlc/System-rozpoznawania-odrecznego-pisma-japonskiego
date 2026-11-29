@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --color-momo-pink: #e86d6b;
+  --color-momo-green: #85f772;
+}
+
+@layer base {
+  body {
+    @apply min-h-screen bg-linear-to-b from-momo-pink/50 to-momo-pink/40 text-slate-800 antialiased;
+    background-attachment: fixed;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0f172a;
+    outline-offset: 2px;
+  }
+}

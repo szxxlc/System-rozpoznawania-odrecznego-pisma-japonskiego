@@ -17,7 +17,7 @@ Projekt realizowany w ramach kursu **Algorytmy sztucznej inteligencji w Przemyś
 
 | Katalog | Zawartość |
 |---|---|
-| [`frontend/`](frontend/) | aplikacja React (Vite) – pisanie, ćwiczenie, wynik |
+| [`frontend/`](frontend/) | aplikacja MOMO (React + Vite) – zgoda, pisanie, wynik |
 | [`backend/`](backend/) | API FastAPI – zapis próbek, predykcja, ocena użytkownika |
 | [`ml/`](ml/) | preprocessing, rasteryzacja, trening i ewaluacja modeli (TensorFlow/Keras) |
 | [`shared/`](shared/) | wspólne kontrakty: zestaw klas i schemat próbki |
@@ -25,7 +25,7 @@ Projekt realizowany w ramach kursu **Algorytmy sztucznej inteligencji w Przemyś
 
 ## Uruchomienie
 
-Backend: [backend/README.md](backend/README.md). Frontend pojawi się wraz ze szkieletem aplikacji (zadanie #6).
+Backend: [backend/README.md](backend/README.md). Frontend: [frontend/README.md](frontend/README.md).
 
 ## Dane
 
