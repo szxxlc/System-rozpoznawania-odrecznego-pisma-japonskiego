@@ -33,6 +33,7 @@ describe('HandwritingCanvas', () => {
     const { canvas, last } = setup()
     fireEvent.pointerDown(canvas, pointer())
     fireEvent.pointerMove(canvas, pointer({ clientX: 70, clientY: 80 }))
+    fireEvent.pointerMove(canvas, pointer({ clientX: 90, clientY: 100 }))
     fireEvent.pointerUp(canvas, pointer({ clientX: 90, clientY: 100 }))
 
     const drawing = last()
@@ -44,6 +45,20 @@ describe('HandwritingCanvas', () => {
       [70, 80, 0.5],
       [90, 100, 0.5],
     ])
+  })
+
+  it('does not record an extra point on pointer up and keeps the last pen pressure', () => {
+    const { canvas, last } = setup()
+    fireEvent.pointerDown(canvas, pointer({ pressure: 0.4 }))
+    fireEvent.pointerMove(canvas, pointer({ clientX: 70, clientY: 80, pressure: 0.6 }))
+    fireEvent.pointerMove(canvas, pointer({ clientX: 90, clientY: 100, pressure: 0.8 }))
+    fireEvent.pointerUp(canvas, pointer({ clientX: 90, clientY: 100, pressure: 0 }))
+
+    const points = last().strokes[0].points
+    expect(points).toHaveLength(3)
+    const lastPoint = points[points.length - 1]
+    expect([lastPoint.x, lastPoint.y]).toEqual([90, 100])
+    expect(lastPoint.p).toBeCloseTo(0.8, 5) // PointerEvent.pressure is a float32
   })
 
   it('ignores moves without contact', () => {

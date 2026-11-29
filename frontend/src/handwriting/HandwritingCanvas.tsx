@@ -128,8 +128,8 @@ export default function HandwritingCanvas({ onChange }: { onChange?: (drawing: D
 
   const handleUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (recorder.current.activePointerId === null || !rect.current) return
-    // pointerup carries the final position; cancel and lost capture do not.
-    if (e.type === 'pointerup') recorder.current = addPoints(recorder.current, [toInput(e.nativeEvent, rect.current)], size)
+    // No point is recorded here: the last pointermove already carries the final position, while
+    // pointerup repeats it (and reports pressure 0 for pens).
     recorder.current = endStroke(recorder.current, e.pointerId)
     draw()
     emit()
