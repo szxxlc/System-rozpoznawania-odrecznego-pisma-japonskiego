@@ -46,7 +46,7 @@ function RadioGroup<T extends string>({
       <legend className="font-medium">{legend}</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {options.map(([v, label]) => (
-          <label key={v || 'none'} className="flex items-center gap-1.5">
+          <label key={label} className="flex items-center gap-1.5">
             <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
             {label}
           </label>

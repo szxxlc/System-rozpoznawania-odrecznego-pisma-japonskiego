@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../router'
 import { getWriter, withdrawConsent } from '../writer'
 
@@ -57,5 +57,18 @@ describe('ConsentPage', () => {
     await user.click(screen.getByRole('button', { name: 'Tak, wycofaj' }))
     expect(getWriter()).toBeNull()
     expect(screen.getByRole('button', { name: 'Rozpoczynam' })).toBeDisabled()
+  })
+
+  it('renders option keys without React warnings and keeps stored values', async () => {
+    const user = userEvent.setup()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderAt('/')
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+
+    await user.click(screen.getByRole('radio', { name: 'Wcale' }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
+    expect(getWriter()?.writer_info).toEqual({ handedness: null, japanese_level: 'none' })
   })
 })
