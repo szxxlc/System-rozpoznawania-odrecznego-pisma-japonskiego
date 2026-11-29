@@ -13,6 +13,7 @@ dependencies = [
     "sqlalchemy",
     "pydantic-settings",
     "kana-shared",
+    "kana-ml",
 ]
 
 [dependency-groups]
@@ -20,6 +21,7 @@ dev = ["pytest", "httpx", "ruff"]
 
 [tool.uv.sources]
 kana-shared = { path = "../shared", editable = true }
+kana-ml = { path = "../ml", editable = true }
 
 [tool.setuptools.packages.find]
 where = ["src"]

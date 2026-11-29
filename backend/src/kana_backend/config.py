@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     data_dir: Path
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_split_csv)] = []
     max_body_bytes: int = Field(default=1_048_576, gt=0)
+    predictor: str = "mock"
 
     @field_validator("data_dir")
     @classmethod

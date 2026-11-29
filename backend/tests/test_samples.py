@@ -3,6 +3,9 @@ import sqlite3
 
 import pytest
 from conftest import EXAMPLES, load_example
+from fastapi.testclient import TestClient
+
+from kana_backend.main import create_app
 
 INVALID_EXAMPLES = sorted((EXAMPLES / "invalid").glob("*.json"))
 
@@ -120,3 +123,13 @@ def test_oversized_streamed_body_without_content_length(client, settings):
 
     assert response.status_code == 413
     assert response.json() == {"detail": "request body too large"}
+
+
+def test_start_refuses_outdated_database_schema(settings):
+    with sqlite3.connect(settings.db_path) as connection:
+        connection.execute("CREATE TABLE samples (sample_id TEXT PRIMARY KEY, writer_id TEXT)")
+    connection.close()
+
+    with pytest.raises(RuntimeError, match="samples.*inference, feedback"):
+        with TestClient(create_app(settings, predictor=object())):
+            pass

@@ -209,6 +209,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "kana-ml" },
     { name = "kana-shared" },
     { name = "pydantic-settings" },
     { name = "sqlalchemy" },
@@ -225,6 +226,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi" },
+    { name = "kana-ml", editable = "../ml" },
     { name = "kana-shared", editable = "../shared" },
     { name = "pydantic-settings" },
     { name = "sqlalchemy" },
@@ -237,6 +239,19 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+
+[[package]]
+name = "kana-ml"
+version = "0.1.0"
+source = { editable = "../ml" }
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "rfc3339-validator", marker = "extra == 'dev'", specifier = ">=0.1.4" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "kana-shared"
