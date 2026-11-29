@@ -14,6 +14,8 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
+    "resolveJsonModule": true,
+    "paths": { "@shared/*": ["../shared/*"] },
     "jsx": "react-jsx",
 
     /* Linting */
