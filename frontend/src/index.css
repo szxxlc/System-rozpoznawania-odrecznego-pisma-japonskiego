@@ -12,7 +12,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-momo-green);
+    outline: 2px solid #0f172a;
     outline-offset: 2px;
   }
 }
