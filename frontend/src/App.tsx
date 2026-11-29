@@ -1,3 +1,5 @@
+import logo from './assets/momo-logo.png'
+
 export default function App() {
-  return <h1>MOMO</h1>
+  return <img src={logo} alt="MOMO" className="h-12" />
 }
