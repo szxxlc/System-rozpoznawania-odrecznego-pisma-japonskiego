@@ -6,8 +6,10 @@ Run with: uvicorn kana_backend.main:create_app --factory
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from kana_ml.inference import Predictor, load_predictor
 
 from kana_backend.body_limit import BodyLimitMiddleware
@@ -40,6 +42,12 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
         allow_headers=["Content-Type"],
         allow_credentials=False,
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Same shape as sample validation errors: a list of strings.
+        details = [f"{'.'.join(str(p) for p in e['loc'][1:])}: {e['msg']}" for e in exc.errors()]
+        return JSONResponse({"detail": details}, status_code=422)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

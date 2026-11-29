@@ -2,9 +2,11 @@
 
 import json
 import logging
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, StrictBool
 from sample_validation import validate_sample
 from sqlalchemy import update
 from sqlalchemy.dialects.sqlite import insert
@@ -104,3 +106,54 @@ def predict_sample(sample_id: str, request: Request) -> JSONResponse:
         session.rollback()
         session.refresh(stored)
         return JSONResponse(stored.inference)
+
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_final_marked_correct: StrictBool
+
+
+def _feedback_conflict() -> JSONResponse:
+    return JSONResponse(
+        {"detail": "feedback already recorded with a different decision"}, status_code=409
+    )
+
+
+@router.post("/samples/{sample_id}/feedback")
+def submit_feedback(sample_id: str, body: FeedbackRequest, request: Request) -> JSONResponse:
+    decision = body.user_final_marked_correct
+    with request.app.state.session_factory() as session:
+        stored = session.get(Sample, sample_id)
+        if stored is None:
+            return _not_found()
+        if stored.inference is None:
+            return JSONResponse({"detail": "sample has no prediction yet"}, status_code=409)
+
+        if stored.feedback is None:
+            feedback = {
+                "ai_marked_correct": stored.inference["predicted_class_id"]
+                == stored.expected_class_id,
+                "user_final_marked_correct": decision,
+                "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            }
+            record = {**stored.submission, "inference": stored.inference, "feedback": feedback}
+            errors = validate_sample(record)
+            if errors:
+                logger.error("composed feedback is invalid for %s: %s", sample_id, errors)
+                return JSONResponse({"detail": "feedback could not be stored"}, status_code=500)
+            statement = (
+                update(Sample)
+                .where(Sample.sample_id == sample_id, Sample.feedback.is_(None))
+                .values(feedback=feedback)
+            )
+            if session.execute(statement).rowcount == 1:
+                session.commit()
+                return JSONResponse(feedback)
+            # A concurrent request recorded its decision first; the first decision wins.
+            session.rollback()
+            session.refresh(stored)
+
+        if stored.feedback["user_final_marked_correct"] != decision:
+            return _feedback_conflict()
+        return JSONResponse(stored.feedback)
