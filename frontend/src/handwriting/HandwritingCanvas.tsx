@@ -113,7 +113,12 @@ export default function HandwritingCanvas({ onChange }: { onChange?: (drawing: D
     if (next === recorder.current) return
     rect.current = box
     recorder.current = next
-    e.currentTarget.setPointerCapture?.(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    } catch {
+      // Capture is best-effort: it throws NotFoundError when the pointer is already gone (e.g. a very
+      // short tap on some devices). The stroke is still recorded, so keep drawing without it.
+    }
     draw()
     emit()
   }

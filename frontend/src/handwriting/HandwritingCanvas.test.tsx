@@ -61,6 +61,17 @@ describe('HandwritingCanvas', () => {
     expect(lastPoint.p).toBeCloseTo(0.8, 5) // PointerEvent.pressure is a float32
   })
 
+  it('keeps drawing when pointer capture fails', () => {
+    const { canvas, last } = setup()
+    canvas.setPointerCapture = () => {
+      throw new DOMException('No active pointer with the given id', 'NotFoundError')
+    }
+    fireEvent.pointerDown(canvas, pointer())
+
+    expect(last().strokes).toHaveLength(1)
+    expect(last().strokes[0].points).toHaveLength(1)
+  })
+
   it('ignores moves without contact', () => {
     const { canvas, onChange } = setup()
     fireEvent.pointerMove(canvas, pointer({ button: -1 }))
