@@ -22,6 +22,15 @@ describe('routing', () => {
     await user.click(screen.getByRole('link', { name: 'Dalej' }))
     expect(screen.getByRole('heading', { name: 'Napisz znak' })).toBeInTheDocument()
 
+    const toggle = screen.getByRole('button', { name: 'Pokaż kolejność kresek' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('img', { name: /Kolejność kresek/ })).not.toBeInTheDocument()
+    await user.click(toggle)
+    expect(screen.getByRole('button', { name: 'Ukryj kolejność kresek' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('img', { name: /Kolejność kresek/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ukryj kolejność kresek' }))
+    expect(screen.queryByRole('img', { name: /Kolejność kresek/ })).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('link', { name: 'Zobacz wynik' }))
     expect(screen.getByRole('heading', { name: 'Wynik' })).toBeInTheDocument()
     expect(await screen.findByText('API: niedostępne')).toBeInTheDocument()
