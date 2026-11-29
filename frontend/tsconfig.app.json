@@ -15,7 +15,7 @@
     "moduleDetection": "force",
     "noEmit": true,
     "resolveJsonModule": true,
-    "paths": { "@shared/*": ["../shared/*"] },
+    "paths": { "@shared/*": ["../shared/*"], "@docs/*": ["../docs/*"] },
     "jsx": "react-jsx",
 
     /* Linting */

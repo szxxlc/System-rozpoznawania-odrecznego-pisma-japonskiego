@@ -4,12 +4,13 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 const sharedDir = fileURLToPath(new URL('../shared', import.meta.url))
+const docsDir = fileURLToPath(new URL('../docs', import.meta.url))
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@shared': sharedDir },
+    alias: { '@shared': sharedDir, '@docs': docsDir },
   },
   test: {
     environment: 'jsdom',
@@ -17,7 +18,7 @@ export default defineConfig({
   },
   server: {
     proxy: { '/api': 'http://localhost:8000' },
-    // the dev server must be allowed to serve ../shared
+    // the dev server must be allowed to serve ../shared and ../docs
     fs: { allow: ['..'] },
   },
 })
