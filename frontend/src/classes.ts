@@ -18,3 +18,13 @@ export function classById(id: number): KanaClass {
   if (!found) throw new Error(`Unknown class id: ${id}`)
   return found
 }
+
+// KanjiVG file name for a class: "U+3042" -> "03042.svg".
+// Keep in sync with scripts/fetch-kanjivg.mjs (a test checks that the vendored files match).
+export function strokeOrderFile(kanaClass: KanaClass): string {
+  return `${kanaClass.unicode.slice(2).toLowerCase().padStart(5, '0')}.svg`
+}
+
+export function strokeOrderUrl(kanaClass: KanaClass): string {
+  return `${import.meta.env.BASE_URL}kanjivg/${strokeOrderFile(kanaClass)}`
+}
