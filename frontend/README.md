@@ -1,6 +1,6 @@
 # frontend
 
-Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków i ekran wyniku. Obecnie to szkielet – treść zgody, pole do pisania i wynik pojawią się w kolejnych zadaniach.
+Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków i ekran wyniku. Zgoda jest gotowa; pole do pisania i wynik pojawią się w kolejnych zadaniach.
 
 ## Wymagania
 
@@ -35,11 +35,23 @@ Zmienne środowiskowe (wzór w `.env.example`):
 
 ## Struktura
 
-- `src/router.tsx` – trasy: `/` (zgoda), `/write` (pisanie), `/result` (wynik), pozostałe → „Nie znaleziono strony”.
+- `src/router.tsx` – trasy: `/` (zgoda), `/write` (pisanie), `/result` (wynik; obie za `RequireConsent`), pozostałe → „Nie znaleziono strony”.
+- `src/consent.ts`, `src/writer.ts`, `src/device.ts` – zgoda, identyfikator autora i metadane urządzenia (zob. „Zgoda i identyfikator autora”).
 - `src/components/` – `Layout` (nagłówek, nawigacja, stopka), `ApiStatus` (stan połączenia z API), `ButtonLink`, `CharacterTemplate` i `StrokeOrder` (zob. „Wzorce znaków”).
 - `src/pages/` – szkielety ekranów.
 - `src/api.ts` – klient API (`apiFetch`, `getHealth`).
 - `src/classes.ts` – zestaw klas wczytywany bezpośrednio z `shared/classes.json` (alias `@shared`), bez kopii danych; pomocnicze `classById`, `strokeOrderFile`, `strokeOrderUrl`.
+
+## Zgoda i identyfikator autora
+
+- **Źródło tekstu** – `docs/zgoda.md` (alias `@docs`, import `?raw`, renderowany przez `react-markdown`). `src/consent.ts` wyciąga z niego wersję (`consent_version`), tekst dla uczestnika, treść pola wyboru i napis przycisku. Nowa zgoda = edycja `docs/zgoda.md` + podniesienie `consent_version`; wszyscy użytkownicy akceptują ją ponownie.
+- **Zapis lokalny** – w `localStorage` pod kluczem `momo.writer.v1`: `writer_id`, `consent_version`, `accepted_at` (ISO) oraz opcjonalne `writer_info` (ręka, znajomość japońskiego; „Wolę nie podawać” = `null`). Czas akceptacji jest tylko lokalny; z każdą próbką (#10) pójdzie `consent_version`.
+- **Identyfikator** – losowy UUID v4 z `crypto.getRandomValues` (a nie `crypto.randomUUID`, który wymaga bezpiecznego kontekstu), więc działa też przez http w sieci lokalnej (np. tablety). Ekran zgody pokazuje pierwsze 8 znaków – użytkownik może go podać, by poprosić o usunięcie próbek.
+- **Wycofanie zgody** – przycisk „Wycofaj zgodę” (z potwierdzeniem) usuwa zapis; kolejna akceptacja nadaje nowy identyfikator. Gdy przeglądarka blokuje `localStorage`, zgoda trzymana jest w pamięci do zamknięcia karty, a ekran wyświetla ostrzeżenie.
+- **Ochrona tras** – `/write` i `/result` przekierowują na `/`, dopóki zgoda w bieżącej wersji nie jest udzielona (`RequireConsent`).
+- **Metadane urządzenia** – `deviceInfo()` (`user_agent`, `platform`) będzie dołączane do próbek w #10.
+- **Prywatność** – nie zbieramy imienia, e-maila ani innych danych osobowych; identyfikator jest losowy i pseudonimowy.
+- **Znana luka** – tekst zgody w wersji 1 nie zawiera jeszcze danych kontaktowych administratora, okresu przechowywania ani informacji o prawach uczestnika; zostanie uzupełniony w wersji 2 przed wdrożeniem zdalnym (#23).
 
 ## Wygląd MOMO
 
