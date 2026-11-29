@@ -71,6 +71,28 @@ def test_small_splits_produce_warnings():
     assert any("only 1 writer" in w for w in m.warnings)
 
 
+def mixed_devices(n_mouse: int, n_pen: int) -> list[dict]:
+    samples = dataset(n_mouse + n_pen)
+    for s in samples:
+        writer = int(s["writer_id"][-12:])
+        s["device"]["pointer_type"] = "mouse" if writer < n_mouse else "pen"
+    return samples
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_every_split_gets_writers_of_each_device(seed):
+    m = make_writer_split(mixed_devices(8, 4), label_source="expected", seed=seed)
+    for split in ("train", "val", "test"):
+        assert set(m.meta["counts"][split]["writers_by_main_device"]) == {"mouse", "pen"}, split
+    assert not any("no writers using" in w for w in m.warnings)
+
+
+def test_missing_device_in_a_split_is_warned():
+    m = make_writer_split(mixed_devices(5, 1), label_source="expected")
+    assert any("no writers using: pen" in w for w in m.warnings)
+    assert m.meta["counts"]["train"]["writers_by_main_device"].get("pen") == 1  # the only pen writer trains
+
+
 def test_manifest_roundtrip(tmp_path):
     m = make_writer_split(dataset(6), label_source="expected")
     loaded = Manifest.load(m.save(tmp_path / "split.json"))

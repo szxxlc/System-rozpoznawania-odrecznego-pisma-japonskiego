@@ -1,7 +1,9 @@
 """Writer-disjoint train / validation / test split saved as a manifest.
 
 A writer's samples always land in exactly one split, so test results measure how a
-model handles handwriting of people it has never seen. The manifest is the single
+model handles handwriting of people it has never seen. Writers are also spread so
+that every split contains writers of each input device (mouse / pen / touch), judged
+by the device a writer used most. The manifest is the single
 source of truth for experiments: online and offline models read the same file, so
 each `sample_id` has the same split in both.
 
@@ -70,6 +72,22 @@ def _label(sample: dict[str, Any], label_source: str) -> int | None:
     return sample["task"]["expected_class_id"]
 
 
+def _main_device(writer_samples: list[tuple[dict[str, Any], int]]) -> str:
+    """The pointer type a writer used most often (ties broken alphabetically)."""
+    counts = Counter(s["device"]["pointer_type"] for s, _ in writer_samples)
+    return min(counts, key=lambda d: (-counts[d], d))
+
+
+def _next_device(groups: dict[str, list[str]], taken: Counter[str]) -> str:
+    """Device group to take the next writer from, so every split gets a mix of devices.
+
+    Prefers devices this split has the fewest writers of, and never takes the last
+    writer of a device while other devices still have spare writers (train keeps one)."""
+    spare = [d for d, ws in groups.items() if len(ws) > 1]
+    candidates = spare or [d for d, ws in groups.items() if ws]
+    return min(candidates, key=lambda d: (taken[d], -len(groups[d]), d))
+
+
 def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float, float] = (0.7, 0.15, 0.15),
                       seed: int = 42, label_source: str = "verified") -> Manifest:
     """Assign whole writers to splits so that each split gets roughly its share of samples."""
@@ -87,19 +105,26 @@ def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float,
         raise ValueError(f"Need at least {len(SPLITS)} writers for a writer-disjoint split, got {len(writers)}")
 
     random.Random(seed).shuffle(writers)
+    device = {w: _main_device(by_writer[w]) for w in writers}
+    groups: dict[str, list[str]] = {}
+    for w in writers:
+        groups.setdefault(device[w], []).append(w)
+
     total = len(labelled)
     # test and val are filled first (one writer at a time) until they reach their share; the rest is train
     assignment: dict[str, str] = {}
-    remaining = list(writers)
     for split, ratio, reserve in (("test", ratios[2], 2), ("val", ratios[1], 1)):
         # `reserve` writers stay for the splits filled later, so no split ends up empty
         target, count = ratio * total, 0
-        while (count == 0 or count < target) and len(remaining) > reserve:
-            w = remaining.pop()
+        taken: Counter[str] = Counter()
+        while (count == 0 or count < target) and sum(map(len, groups.values())) > reserve:
+            w = groups[_next_device(groups, taken)].pop()
             assignment[w] = split
+            taken[device[w]] += 1
             count += len(by_writer[w])
-    for w in remaining:
-        assignment[w] = "train"
+    for group in groups.values():
+        for w in group:
+            assignment[w] = "train"
 
     rows = sorted(
         (ManifestRow(s["sample_id"], s["writer_id"], lbl, s["device"]["pointer_type"], assignment[s["writer_id"]])
@@ -109,6 +134,11 @@ def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float,
     writers_per_split = Counter(assignment.values())
     warnings = [f"split '{sp}' has only {writers_per_split[sp]} writer(s)"
                 for sp in SPLITS if writers_per_split[sp] < MIN_WRITERS_PER_SPLIT]
+    all_devices = set(groups)
+    for sp in SPLITS:
+        missing = all_devices - {device[w] for w, s in assignment.items() if s == sp}
+        if missing:
+            warnings.append(f"split '{sp}' has no writers using: {', '.join(sorted(missing))}")
     if label_source == "expected":
         warnings.append("labels are the prompted classes (not reviewed) – preliminary results only")
     skipped = len(samples) - len(labelled)
@@ -124,7 +154,9 @@ def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float,
         "label_source": label_source,
         "class_set_versions": class_sets,
         "dataset_fingerprint": hashlib.sha256("\n".join(r.sample_id for r in rows).encode()).hexdigest()[:12],
-        "counts": {sp: {"samples": sum(r.split == sp for r in rows), "writers": writers_per_split[sp]}
+        "counts": {sp: {"samples": sum(r.split == sp for r in rows), "writers": writers_per_split[sp],
+                        "writers_by_main_device": dict(Counter(device[w] for w, s in assignment.items() if s == sp)),
+                        "samples_by_pointer_type": dict(Counter(r.pointer_type for r in rows if r.split == sp))}
                    for sp in SPLITS},
     }
     manifest = Manifest(rows, meta, warnings)

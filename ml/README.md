@@ -83,6 +83,7 @@ manifest.save("ml/experiments/splits/split-2026-12-01.json")
 
 - Manifest (`sample_id`, `writer_id`, etykieta, urządzenie, split + metadane: seed, proporcje, źródło etykiet, odcisk zbioru, liczności) jest **wspólny dla modeli online i offline** – ten sam `sample_id` ma ten sam split w obu.
 - Domyślnie etykietą jest `review.verified_class_id` (tylko próbki zweryfikowane i oznaczone do treningu). `label_source="expected"` służy wyłącznie do wstępnych eksperymentów przed weryfikacją i jest zapisany w manifeście z ostrzeżeniem.
+- Autorzy są rozdzielani tak, żeby **w każdym zbiorze byli piszący każdym urządzeniem** (mysz / rysik / dotyk – wg urządzenia, którego autor użył najczęściej); jeśli się nie da, manifest zawiera ostrzeżenie. Wszystkie urządzenia trafiają do treningu, a wyniki raportujemy także osobno dla każdego urządzenia.
 - Mniej niż 3 autorów → błąd; mniej niż 2 autorów w którymś zbiorze → ostrzeżenie (wynik słabo mówi o nowych osobach).
 
 ## Wyniki
