@@ -11,6 +11,7 @@ function renderAt(path: string) {
 
 describe('routing', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('network')))
   })
 
@@ -19,7 +20,8 @@ describe('routing', () => {
     renderAt('/')
     expect(screen.getByRole('heading', { name: 'Zgoda na udział w zbieraniu danych' })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('link', { name: 'Dalej' }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
     expect(screen.getByRole('heading', { name: 'Napisz znak' })).toBeInTheDocument()
 
     const toggle = screen.getByRole('button', { name: 'Pokaż kolejność kresek' })
