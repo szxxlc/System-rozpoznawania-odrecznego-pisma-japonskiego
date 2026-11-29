@@ -54,7 +54,7 @@ Zmienne środowiskowe (wzór w `.env.example`):
 - **Ochrona tras** – `/write` i `/result` przekierowują na `/`, dopóki zgoda w bieżącej wersji nie jest udzielona (`RequireConsent`).
 - **Metadane urządzenia** – `deviceInfo()` (`user_agent`, `platform`) będzie dołączane do próbek w #10.
 - **Prywatność** – nie zbieramy imienia, e-maila ani innych danych osobowych; identyfikator jest losowy i pseudonimowy.
-- **Znana luka** – tekst zgody w wersji 1 nie zawiera jeszcze danych kontaktowych administratora, okresu przechowywania ani informacji o prawach uczestnika; zostanie uzupełniony w wersji 2 przed wdrożeniem zdalnym (#23).
+- **Zgoda v2** – obejmuje administratora, okres przechowywania i prawa uczestnika (#47). Zapis zgody po stronie serwera to zadanie #48.
 
 ## Wygląd MOMO
 
