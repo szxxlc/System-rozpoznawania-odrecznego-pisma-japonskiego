@@ -28,6 +28,9 @@ class Sample(Base):
     client_created_at: Mapped[str]
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     submission: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # Schema sections filled in by the server after submission; each is written once.
+    inference: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
+    feedback: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
 
 
 def create_db_engine(db_path: Path) -> Engine:
