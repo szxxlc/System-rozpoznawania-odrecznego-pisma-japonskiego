@@ -53,7 +53,7 @@ Klient nie wysyła pól `inference`, `feedback` i `review` – ustawia je serwer
 - `inference` jest zapisywane **raz**: kolejne wywołania `predict` zwracają zapisany wynik i nie uruchamiają modelu ponownie. Znak oczekiwany (`task.expected_*`) i przewidziany (`inference.predicted_*`) są przechowywane osobno, a `submission` pozostaje dokładnie tym, co wysłał klient.
 - `feedback.ai_marked_correct` oblicza serwer (czy `predicted_class_id` równa się `expected_class_id`) – klient wysyła tylko swoją decyzję.
 - Liczy się pierwsza decyzja użytkownika: ponowne wysłanie tej samej zwraca zapisany wynik, inna decyzja kończy się kodem 409.
-- Tabela `samples` dostała kolumny `inference` i `feedback`. Migracji jeszcze nie ma (planowane z #25), więc istniejącą bazę deweloperską trzeba usunąć (plik `kana.sqlite3` w `KANA_DATA_DIR`) – zostanie utworzona od nowa.
+- Tabela `samples` dostała kolumny `inference` i `feedback`. Migracji jeszcze nie ma (planowane z #25), więc przy nieaktualnej bazie aplikacja odmawia startu i wypisuje, których kolumn brakuje. Usuń wtedy plik `kana.sqlite3` (oraz `-wal`/`-shm`) z `KANA_DATA_DIR` – baza zostanie utworzona od nowa.
 
 ## Testy i lint
 

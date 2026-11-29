@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Engine, create_engine, event
+from sqlalchemy import JSON, DateTime, Engine, create_engine, event, inspect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
@@ -52,3 +52,18 @@ def create_session_factory(engine: Engine) -> sessionmaker:
 
 def create_tables(engine: Engine) -> None:
     Base.metadata.create_all(engine)
+    _check_schema_is_current(engine)
+
+
+def _check_schema_is_current(engine: Engine) -> None:
+    """create_all never alters existing tables, so refuse to run on an outdated database."""
+    inspector = inspect(engine)
+    for table in Base.metadata.tables.values():
+        existing = {column["name"] for column in inspector.get_columns(table.name)}
+        missing = [column.name for column in table.columns if column.name not in existing]
+        if missing:
+            raise RuntimeError(
+                f"Outdated database schema: table '{table.name}' lacks columns "
+                f"{', '.join(missing)} (database file: {engine.url.database}). "
+                "Delete the development database file or migrate it."
+            )
