@@ -1,11 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { consentVersion } from './consent'
+import type { HandwritingSample } from './types/sample'
 
-// Enums mirror shared/sample.schema.json (writer_info). Issue #8 introduces generated schema
-// types; switch to them then.
-export type Handedness = 'left' | 'right' | 'other'
-export type JapaneseLevel = 'none' | 'beginner' | 'intermediate' | 'advanced' | 'native'
-export type WriterInfo = { handedness: Handedness | null; japanese_level: JapaneseLevel | null }
+export type WriterInfo = Required<NonNullable<HandwritingSample['writer_info']>>
+export type Handedness = NonNullable<WriterInfo['handedness']>
+export type JapaneseLevel = NonNullable<WriterInfo['japanese_level']>
 
 export type Writer = {
   writer_id: string
