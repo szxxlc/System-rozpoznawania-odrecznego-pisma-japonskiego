@@ -44,7 +44,7 @@ describe('ConsentPage', () => {
     expect(getWriter()?.writer_info).toEqual({ handedness: null, japanese_level: null })
   })
 
-  it('shows the id and lets the writer withdraw consent', async () => {
+  it('shows the participant code and lets the writer withdraw consent', async () => {
     const user = userEvent.setup()
     renderAt('/')
     await user.click(screen.getByRole('checkbox'))
@@ -52,6 +52,7 @@ describe('ConsentPage', () => {
     const id = getWriter()!.writer_id
 
     await user.click(screen.getByRole('link', { name: 'Zgoda' }))
+    expect(screen.getByText(/Twój kod uczestnika/)).toBeInTheDocument()
     expect(screen.getByText(id.slice(0, 8))).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Wycofaj zgodę' }))
     await user.click(screen.getByRole('button', { name: 'Tak, wycofaj' }))

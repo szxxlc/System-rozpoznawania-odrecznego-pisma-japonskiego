@@ -104,8 +104,8 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
     <div className="space-y-4">
       <p>Zgoda udzielona {new Date(acceptedAt).toLocaleDateString('pl-PL')} (wersja {consentVersion}).</p>
       <p>
-        Twój identyfikator: <code className="font-mono font-semibold">{writerId.slice(0, 8)}</code>. Podaj go, jeśli
-        chcesz, żebyśmy usunęli Twoje próbki.
+        Twój kod uczestnika: <code className="font-mono font-semibold">{writerId.slice(0, 8)}</code>. Podaj go w
+        wiadomości, jeśli chcesz skorzystać ze swoich praw (np. usunięcia próbek).
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <ButtonLink to="/write">Dalej</ButtonLink>
