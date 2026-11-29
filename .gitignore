@@ -40,6 +40,9 @@ build/
 .vite/
 npm-debug.log*
 
+# --- Tooling output (Playwright MCP browser snapshots, console logs) ---
+.playwright-mcp/
+
 # --- Editors / OS ---
 .vscode/*
 !.vscode/extensions.json
