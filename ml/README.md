@@ -49,6 +49,42 @@ record["inference"] = prediction.to_inference()
 - Prawdziwy model online zastąpi mocka w zadaniu #27 – bez zmian po stronie backendu.
 - `KANA_CLASSES_PATH` – opcjonalnie inna ścieżka do `classes.json`.
 
+## Preprocessing online
+
+`kana_ml.preprocessing` zamienia surową trajektorię na sekwencję cech dla modeli sekwencyjnych:
+
+```python
+from kana_ml.preprocessing import OnlineConfig, build_online_dataset
+
+config = OnlineConfig()                        # wszystkie cechy, resampling co 0.02, max_len 256
+X, mask = build_online_dataset(samples, config)  # X: (N, max_len, cechy), mask: True = prawdziwy punkt
+config.fingerprint                             # np. "online-v1-1a2b3c4d" – zapisywany z eksperymentem
+```
+
+- Normalizacja: środek prostokąta otaczającego w (0, 0), dłuższy bok = 1 (proporcje zachowane).
+- Resampling (opcjonalny) w równych odstępach drogi **wewnątrz kresek** – kreski nigdy nie są łączone.
+- Cechy na punkt: `x`, `y`, `dx`, `dy` (na początku kreski: skok pióra), `dt` (s), `pen_start`, `pen_end`.
+- Ablacje: wybór cech (`features=("x", "y")` – bez czasu i granic kresek), `stroke_order="shuffled"` (ukrywa kolejność kresek), `stroke_direction="random"` (ukrywa kierunek).
+- Padding jest oznaczony **maską**, nie zerami – zera w prawdziwych punktach (np. `dx = 0`) nie są mylone z paddingiem.
+- Ta sama konfiguracja musi być użyta przy treningu i predykcji.
+
+## Podział danych po autorach
+
+`kana_ml.split` tworzy podział train/val/test, w którym każdy autor jest w dokładnie jednym zbiorze:
+
+```python
+from kana_ml.split import Manifest, make_writer_split
+
+manifest = make_writer_split(samples, seed=42)                 # tylko próbki zweryfikowane
+manifest = make_writer_split(samples, label_source="expected")  # wstępnie: etykieta = zadany znak
+manifest.warnings                                              # np. za mało autorów w zbiorze testowym
+manifest.save("ml/experiments/splits/split-2026-12-01.json")
+```
+
+- Manifest (`sample_id`, `writer_id`, etykieta, urządzenie, split + metadane: seed, proporcje, źródło etykiet, odcisk zbioru, liczności) jest **wspólny dla modeli online i offline** – ten sam `sample_id` ma ten sam split w obu.
+- Domyślnie etykietą jest `review.verified_class_id` (tylko próbki zweryfikowane i oznaczone do treningu). `label_source="expected"` służy wyłącznie do wstępnych eksperymentów przed weryfikacją i jest zapisany w manifeście z ostrzeżeniem.
+- Mniej niż 3 autorów → błąd; mniej niż 2 autorów w którymś zbiorze → ostrzeżenie (wynik słabo mówi o nowych osobach).
+
 ## Wyniki
 
 Wyniki eksperymentów trafiają do `ml/experiments/<id>/` (wykluczone z gita – zostaje tylko konfiguracja i podsumowanie w `docs/`).
