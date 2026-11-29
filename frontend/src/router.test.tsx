@@ -4,6 +4,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from './router'
+import { acceptConsent, withdrawConsent } from './writer'
 
 function renderAt(path: string) {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
@@ -12,6 +13,7 @@ function renderAt(path: string) {
 describe('routing', () => {
   beforeEach(() => {
     localStorage.clear()
+    withdrawConsent()
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('network')))
   })
 
@@ -36,6 +38,17 @@ describe('routing', () => {
     await user.click(screen.getByRole('link', { name: 'Zobacz wynik' }))
     expect(screen.getByRole('heading', { name: 'Wynik' })).toBeInTheDocument()
     expect(await screen.findByText('API: niedostępne')).toBeInTheDocument()
+  })
+
+  it('redirects /write and /result to consent without consent', () => {
+    renderAt('/write')
+    expect(screen.getByRole('heading', { name: 'Zgoda na udział w zbieraniu danych' })).toBeInTheDocument()
+  })
+
+  it('opens /write with consent', () => {
+    acceptConsent(null)
+    renderAt('/write')
+    expect(screen.getByRole('heading', { name: 'Napisz znak' })).toBeInTheDocument()
   })
 
   it('shows not found for an unknown path', () => {
