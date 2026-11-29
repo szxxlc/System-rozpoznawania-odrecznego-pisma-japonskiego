@@ -7,10 +7,12 @@ name = "kana-ml"
 version = "0.1.0"
 description = "Online and offline recognition of handwritten Japanese kana: preprocessing, models, evaluation and the predictor used by the backend."
 requires-python = ">=3.11,<3.13"
-dependencies = []
+# Kept small on purpose: the backend installs this package only for the predictor.
+dependencies = ["kana-shared"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "jsonschema>=4.23", "rfc3339-validator>=0.1.4"]
+qc = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
