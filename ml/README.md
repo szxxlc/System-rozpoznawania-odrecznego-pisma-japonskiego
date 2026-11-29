@@ -12,9 +12,26 @@ Część AI (Python, TensorFlow/Keras):
 
 ```bash
 python -m venv .venv                      # w katalogu głównym repo
-.venv/Scripts/python -m pip install -e "ml[dev]"   # Windows; na Linux/macOS: .venv/bin/python
+.venv/Scripts/python -m pip install -e shared -e "ml[dev]"   # Windows; na Linux/macOS: .venv/bin/python
 .venv/Scripts/python -m pytest ml
 ```
+
+Pakiet wymaga tylko `kana-shared`. Wykresy (`matplotlib`) są w dodatku `qc` (lub `dev`), żeby backend ich nie instalował.
+
+## Kontrola jakości danych
+
+```bash
+.venv/Scripts/python -m kana_ml.qc <źródło> [--out qc-report] [--n 24]
+```
+
+Źródło: plik bazy backendu (`kana.sqlite3`, otwierany tylko do odczytu), katalog z wyeksportowanymi próbkami `*.json` / `*.jsonl` albo pojedynczy plik. Raport:
+
+- liczba próbek poprawnych i **odrzuconych z powodem** (walidacja z `shared/`, duplikaty `sample_id`),
+- podsumowanie: liczba autorów, pokrycie klas (brakujące znaki), autorzy na klasę, urządzenia, tryby zbierania, status weryfikacji,
+- **próbki podejrzane** (do ręcznego obejrzenia, nie są usuwane): mało punktów, bardzo mały rysunek, dużo kresek, długi czas pisania, rzadkie próbkowanie,
+- `qc-report/samples.png` – losowe trajektorie z numerami kresek i strzałkami kierunku; podejrzane mają czerwony tytuł.
+
+W kodzie: `kana_ml.samples.load_samples()`, `kana_ml.quality.dataset_summary()` / `find_suspicious()`, `kana_ml.plotting.save_sample_grid()`.
 
 ## Predykcja (dla backendu)
 
