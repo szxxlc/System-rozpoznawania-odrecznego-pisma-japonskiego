@@ -12,6 +12,7 @@ export default defineConfig({
     alias: { '@shared': sharedDir },
   },
   server: {
+    proxy: { '/api': 'http://localhost:8000' },
     // the dev server must be allowed to serve ../shared
     fs: { allow: ['..'] },
   },
