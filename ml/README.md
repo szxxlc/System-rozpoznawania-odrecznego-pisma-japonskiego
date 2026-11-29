@@ -68,6 +68,25 @@ config.fingerprint                             # np. "online-v1-1a2b3c4d" – za
 - Padding jest oznaczony **maską**, nie zerami – zera w prawdziwych punktach (np. `dx = 0`) nie są mylone z paddingiem.
 - Ta sama konfiguracja musi być użyta przy treningu i predykcji.
 
+## Rasteryzacja offline
+
+`kana_ml.rasterize` tworzy z **tej samej trajektorii** obraz dla modeli obrazowych:
+
+```python
+from kana_ml.rasterize import OfflineConfig, build_offline_dataset, rasterize, save_png
+
+config = OfflineConfig()                         # 64×64, linia 2 px, margines 4 px
+images = build_offline_dataset(samples, config)  # (N, 64, 64, 1), float32 0–1
+save_png(rasterize(sample), "podglad.png")       # tylko do podglądu / raportu (dodatek qc)
+config.fingerprint                               # np. "offline-v1-1a2b3c4d"
+```
+
+- Biały znak (1) na czarnym tle (0), odcienie szarości (wygładzanie krawędzi), obrazy liczone w pamięci – zawsze zgodne z wersją rasteryzatora.
+- Znak wyśrodkowany, dłuższy bok skalowany do `size - 2·margin`, proporcje zachowane – położenie i wielkość znaku w polu pisania nie mają znaczenia.
+- **Stała grubość linii**: obraz nie zawiera nacisku, czasu, kolejności ani kierunku kresek – porównanie online vs offline izoluje dokładnie informację z trajektorii.
+- Kreski nie są łączone; pojedynczy punkt rysowany jest jako kropka.
+- Wynik deterministyczny; ok. 2–3 ms na typową próbkę.
+
 ## Podział danych po autorach
 
 `kana_ml.split` tworzy podział train/val/test, w którym każdy autor jest w dokładnie jednym zbiorze:
