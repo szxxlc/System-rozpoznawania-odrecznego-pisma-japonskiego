@@ -244,14 +244,18 @@ dev = [
 name = "kana-ml"
 version = "0.1.0"
 source = { editable = "../ml" }
+dependencies = [
+    { name = "kana-shared" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
+    { name = "kana-shared" },
+    { name = "matplotlib", marker = "extra == 'dev'", specifier = ">=3.8" },
+    { name = "matplotlib", marker = "extra == 'qc'", specifier = ">=3.8" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-    { name = "rfc3339-validator", marker = "extra == 'dev'", specifier = ">=0.1.4" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["qc", "dev"]
 
 [[package]]
 name = "kana-shared"
