@@ -3,6 +3,7 @@
 @theme {
   --color-momo-pink: #e86d6b;
   --color-momo-green: #85f772;
+  --font-kana: "Klee One", "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
 
 @layer base {
