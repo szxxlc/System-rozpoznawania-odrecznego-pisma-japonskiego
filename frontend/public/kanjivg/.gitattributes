@@ -1,0 +1,2 @@
+# keep the KanjiVG files byte-identical to upstream (no EOL conversion)
+*.svg -text
