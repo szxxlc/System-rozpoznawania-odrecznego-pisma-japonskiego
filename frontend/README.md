@@ -1,6 +1,6 @@
 # frontend
 
-Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków i ekran wyniku. Zgoda jest gotowa; pole do pisania i wynik pojawią się w kolejnych zadaniach.
+Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków i ekran wyniku. Zgoda i pole do pisania działają; wysyłka próbek i wynik pojawią się w kolejnych zadaniach.
 
 ## Wymagania
 
@@ -30,6 +30,7 @@ Zmienne środowiskowe (wzór w `.env.example`):
 |---|---|
 | `npm run build` | sprawdzenie typów i build produkcyjny do `dist/` |
 | `npm run lint` | Oxlint |
+| `npm run gen:types` | ponowne wygenerowanie `src/types/sample.ts` z `shared/sample.schema.json` (po każdej zmianie schematu; plik jest generowany, nie edytować ręcznie) |
 | `npm run fetch:kanjivg` | ponowne pobranie diagramów kolejności kresek do `public/kanjivg/` |
 | `npm test` | testy (Vitest + Testing Library); `npm run test:watch` – tryb ciągły |
 
@@ -40,6 +41,8 @@ Zmienne środowiskowe (wzór w `.env.example`):
 - `src/components/` – `Layout` (nagłówek, nawigacja, stopka), `ApiStatus` (stan połączenia z API), `ButtonLink`, `CharacterTemplate` i `StrokeOrder` (zob. „Wzorce znaków”).
 - `src/pages/` – szkielety ekranów.
 - `src/api.ts` – klient API (`apiFetch`, `getHealth`).
+- `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika i rysowanie); zob. „Pole do pisania”.
+- `src/types/sample.ts` – typy próbki wygenerowane ze schematu (`npm run gen:types`).
 - `src/classes.ts` – zestaw klas wczytywany bezpośrednio z `shared/classes.json` (alias `@shared`), bez kopii danych; pomocnicze `classById`, `strokeOrderFile`, `strokeOrderUrl`.
 
 ## Zgoda i identyfikator autora
@@ -70,3 +73,29 @@ Komponenty:
 - `StrokeOrder` (`classId`, opcjonalnie `size`) – diagram kolejności kresek z podpisem z linkami do KanjiVG i licencji.
 
 Obecnie ich demo jest na ekranie `/write`; docelowo posłużą w trybie zbierania danych (#10) i na ekranie wyniku (#13).
+
+## Pole do pisania
+
+`HandwritingCanvas` zapisuje pełną trajektorię pisma przez Pointer Events, niezależnie od urządzenia (mysz, palec, rysik). Przekazuje ją w `onChange` jako `{ strokes, canvas, pointerType, clearCount }` (typy ze schematu próbki); wysyłka do API to zadanie #10.
+
+Zapisywane dane punktu: `x`, `y` – piksele CSS względem lewego górnego rogu pola; `t` – milisekundy od pierwszego dotknięcia w próbce (nie maleje także między kreskami); `p` – nacisk tylko dla rysika (`pointerType === 'pen'`), dla myszy i palca `null`. Pole ma kwadrat do 360 px (mniejszy na wąskim ekranie); rozmiar ustalany jest przy montowaniu i po „Wyczyść”, nigdy w trakcie pisania. Rysowanie uwzględnia wysokie DPI (bufor = rozmiar × `devicePixelRatio`, przerysowanie po zmianie DPR).
+
+Zasady:
+
+- Kreska zaczyna się na `pointerdown` głównym przyciskiem (`button === 0`) i kończy na `pointerup`, `pointercancel`, `lostpointercapture` albo gdy punkt wypada poza pole (taki punkt nie jest zapisywany; dalsze ruchy ignorowane do następnego dotknięcia).
+- Obsługiwany jest jeden wskaźnik naraz: ignorowane są wskaźniki niegłówne (drugi palec) oraz `pointerdown` w trakcie kreski.
+- Pierwsza kreska próbki ustala typ urządzenia (`pointer_type`); wskaźniki innego typu są ignorowane do „Wyczyść” (przy okazji odrzucenie dłoni przy rysiku).
+- Ignorowane: unoszenie rysika (ruch bez dotyku), gumka rysika (`button 5`), przycisk boczny i prawy.
+- Limity ze schematu: do 64 kresek i 5000 punktów w kresce; nadmiar jest pomijany.
+- `getCoalescedEvents()` (gęstsze próbki) jest używane, gdy dostępne; brak w iOS Safari < 18.2 i poza bezpiecznym kontekstem (zwykłe `http` w sieci lokalnej, wymaga HTTPS) – wtedy zapisywane są zwykłe zdarzenia.
+- Pole ma `touch-action: none`, blokadę zaznaczania i menu kontekstowego, a `html`/`body` `overscroll-behavior: none`, żeby pisanie nie przewijało strony.
+
+W trybie deweloperskim (`npm run dev`) pod polem widać podsumowanie zapisu (kreski, punkty, urządzenie, ostatni nacisk) i ukryty element `data-testid="drawing-json"` z bieżącym JSON-em (dla testów w przeglądarce).
+
+### Test na tablecie lub telefonie w sieci lokalnej
+
+```bash
+npm run dev -- --host
+```
+
+Otwórz `http://<IP komputera>:5173` na urządzeniu w tej samej sieci (Windows może zapytać o zaporę – zezwól w sieci prywatnej). Backend jest osiągany przez proxy Vite, więc nie trzeba go wystawiać osobno. Uwaga: przez `http` brak `getCoalescedEvents()`, więc trajektoria jest rzadsza niż pod HTTPS.
