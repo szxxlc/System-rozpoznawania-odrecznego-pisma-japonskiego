@@ -1,6 +1,6 @@
 # frontend
 
-Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków i ekran wyniku. Zgoda i pole do pisania działają; wysyłka próbek i wynik pojawią się w kolejnych zadaniach.
+Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków, ekran wyniku i panel recenzji. Zgoda i pole do pisania działają; wysyłka próbek i wynik pojawią się w kolejnych zadaniach.
 
 ## Wymagania
 
@@ -36,13 +36,14 @@ Zmienne środowiskowe (wzór w `.env.example`):
 
 ## Struktura
 
-- `src/router.tsx` – trasy: `/` (zgoda), `/write` (ćwiczenie), `/collect` (zbieranie danych), `/result` (wynik; trzy ostatnie za `RequireConsent`), pozostałe → „Nie znaleziono strony”.
+- `src/router.tsx` – trasy: `/` (zgoda), `/write` (ćwiczenie), `/collect` (zbieranie danych), `/result` (wynik; trzy ostatnie za `RequireConsent`), `/review` i `/review/:sampleId` (panel recenzji, bez `RequireConsent`, bez linku w nawigacji), pozostałe → „Nie znaleziono strony”.
 - `src/consent.ts`, `src/writer.ts`, `src/device.ts` – zgoda, identyfikator autora i metadane urządzenia (zob. „Zgoda i identyfikator autora”).
 - `src/components/` – `Layout` (nagłówek, nawigacja, stopka), `ApiStatus` (stan połączenia z API), `ButtonLink`, `CharacterTemplate` i `StrokeOrder` (zob. „Wzorce znaków”).
 - `src/pages/` – ekrany: `ConsentPage`, `WritingPage` (oba tryby pisania), `ResultPage` (szkielet do #13), `NotFoundPage`.
 - `src/sample.ts`, `src/session.ts`, `src/draw.ts` – składanie próbki, identyfikator sesji i losowanie znaku (zob. „Tryby pisania i wysyłanie próbek”).
 - `src/api.ts` – klient API (`apiFetch`, `getHealth`, `postSample`).
-- `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika i rysowanie); zob. „Pole do pisania”.
+- `src/review/` – panel recenzji (zob. „Panel recenzji”).
+- `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek), `renderStrokes.ts` (czyste rysowanie kresek, współdzielone z odtwarzaniem w panelu) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika); zob. „Pole do pisania”.
 - `src/types/sample.ts` – typy próbki wygenerowane ze schematu (`npm run gen:types`).
 - `src/classes.ts` – zestaw klas wczytywany bezpośrednio z `shared/classes.json` (alias `@shared`), bez kopii danych; pomocnicze `classById`, `strokeOrderFile`, `strokeOrderUrl`.
 
@@ -56,6 +57,16 @@ Zmienne środowiskowe (wzór w `.env.example`):
 - **Metadane urządzenia** – `deviceInfo()` (`user_agent`, `platform`) jest dołączane do każdej próbki.
 - **Prywatność** – nie zbieramy imienia, e-maila ani innych danych osobowych; identyfikator jest losowy i pseudonimowy.
 - **Zgoda v2** – obejmuje administratora, okres przechowywania i prawa uczestnika (#47). Zapis zgody po stronie serwera to zadanie #48.
+
+## Panel recenzji
+
+Panel dla osób weryfikujących próbki (zadanie #25) jest pod adresem `<adres aplikacji>/review`. Nie ma linku w nawigacji i nie wymaga zgody uczestnika – chroni go token recenzenta.
+
+- **Logowanie** – formularz „Token recenzenta” i przycisk „Zaloguj”. Token to wartość z `KANA_REVIEWER_TOKENS` po stronie backendu ([backend/README.md](../backend/README.md)); trafia do `sessionStorage` (`momo.reviewer.v1`), więc znika po zamknięciu karty, a „Wyloguj” usuwa go od razu. Każde żądanie niesie `Authorization: Bearer <token>`. Odrzucenie tokenu przez serwer (401) wraca do formularza z komunikatem; gdy serwer nie ma skonfigurowanych tokenów (404), panel informuje, że jest wyłączony.
+- **Lista** (`/review`) – filtry: znak zadany, znak rozpoznany, „Zmiana oceny przez użytkownika” (tak/nie: użytkownik ocenił inaczej niż AI), urządzenie, tryb, status. Filtry są w adresie (`?status=verified&mode=collection`), więc widok można wkleić komuś innemu. Tabela pokazuje znaki z romaji, oceny AI i użytkownika, status, faktyczny znak, przydatność do treningu i recenzenta; najnowsze próbki są na górze, „Więcej” dociąga kolejne po 50, a nad tabelą widać łączną liczbę próbek.
+- **Szczegóły** (`/review/:sampleId`, link z daty w tabeli) – podgląd zapisu kresek (`StrokeReplay`; „Odtwórz” animuje kreski w rzeczywistym czasie, a przy ustawieniu systemu „ogranicz ruch” rysuje je od razu), znak zadany i rozpoznany (z `top_k`), oceny, urządzenie, tryb i daty. Formularz decyzji: „Faktycznie napisany znak” (domyślnie aktualnie zweryfikowany albo zadany), „Przydatna do treningu” (domyślnie zaznaczone), „Notatki” oraz przyciski „Zweryfikuj”, „Odrzuć” (nie do treningu) i „Cofnij do niezweryfikowanej”. Błędy walidacji z serwera (422) są wyświetlane pod formularzem. Po decyzji szczegóły są wczytywane ponownie, a „Historia decyzji” pokazuje kto, kiedy i co zdecydował. „Wróć do listy” zachowuje filtry.
+
+Decyzje można zmieniać; każda trafia do historii, a `reviewer` i `reviewed_at` ustawia serwer ([kontrakt danych](../docs/kontrakt-danych.md)).
 
 ## Wygląd MOMO
 
