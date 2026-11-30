@@ -26,7 +26,8 @@ def test_fresh_database_is_migrated_to_head(settings):
         pass
 
     columns = table_columns(settings.db_path)
-    assert {"inference", "feedback"} <= columns["samples"]
+    assert {"inference", "feedback", "review"} <= columns["samples"]
+    assert columns["review_events"] == {"id", "sample_id", "reviewer", "created_at", "review"}
     assert "alembic_version" in columns
 
 

@@ -6,7 +6,7 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import JSON, DateTime, Engine, create_engine, event, inspect
+from sqlalchemy import JSON, DateTime, Engine, ForeignKey, create_engine, event, inspect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
@@ -30,9 +30,23 @@ class Sample(Base):
     client_created_at: Mapped[str]
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     submission: Mapped[dict[str, Any]] = mapped_column(JSON)
-    # Schema sections filled in by the server after submission; each is written once.
+    # Schema sections filled in by the server after submission. inference and feedback are
+    # written once; review is overwritten by each decision (history: review_events).
     inference: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
     feedback: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
+    review: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
+
+
+class ReviewEvent(Base):
+    """Append-only log of review decisions: rows are never updated or deleted."""
+
+    __tablename__ = "review_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    sample_id: Mapped[str] = mapped_column(ForeignKey("samples.sample_id"), index=True)
+    reviewer: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    review: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 def create_db_engine(db_path: Path) -> Engine:
