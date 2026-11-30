@@ -29,6 +29,13 @@ Jedna próbka = jeden napisany znak z **pełną trajektorią online**.
 | `feedback` | backend (z decyzji użytkownika) | `ai_marked_correct`, `user_final_marked_correct` |
 | `review` | recenzent (panel `/review`) | `status` (`unreviewed` / `verified` / `rejected`), `verified_class_id`, `usable_for_training`, `notes`; `reviewer` i `reviewed_at` ustawia serwer |
 
+## Zgoda uczestnika
+
+Dowodem zgody jest tabela `consents` w bazie backendu (nie jest częścią rekordu próbki): jeden wiersz na parę (`writer_id`, `consent_version`) z czasem przyjęcia podanym przez klienta (`accepted_at`), czasem odebrania przez serwer (`received_at`) i opcjonalnym czasem wycofania (`withdrawn_at`). Frontend zapisuje zgodę przez `POST /api/consents`, a wycofanie przez `POST /api/consents/withdraw`.
+
+- **Próbka wymaga zgody:** backend przyjmuje nową próbkę tylko wtedy, gdy ma niewycofaną zgodę tego samego `writer_id` na tę samą `consent_version` (inaczej 403). Zgoda na starszą wersję tekstu nie obejmuje próbek z nowszą.
+- Wycofanie jest ostateczne dla danego `writer_id`; nie usuwa już zapisanych próbek (te usuwa administrator na prośbę uczestnika). Szczegóły endpointów: [`backend/README.md`](../backend/README.md).
+
 ## Najważniejsze zasady
 
 1. **Surowe dane zostają surowe.** Współrzędne nie są normalizowane przy zapisie; normalizacja jest częścią preprocessingu w `ml/` i ma wersję.
