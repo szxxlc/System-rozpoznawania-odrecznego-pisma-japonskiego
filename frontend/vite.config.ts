@@ -20,6 +20,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
+    // one jsdom per worker is CPU-heavy: with a worker per core, files starve each other and
+    // UI-flow tests hit the 5 s timeout (48 s total vs 19 s with 4 workers)
+    maxWorkers: 4,
   },
   server: {
     proxy: { '/api': 'http://localhost:8000' },
