@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { API_BASE, getHealth } from './api'
+import { API_BASE, getHealth, postSample } from './api'
+import type { HandwritingSample } from './types/sample'
 
 function mockFetch(impl: () => Promise<unknown>) {
   const fn = vi.fn(impl)
@@ -33,5 +34,48 @@ describe('api client', () => {
   it('getHealth is false on a network error', async () => {
     mockFetch(() => Promise.reject(new TypeError('network')))
     expect(await getHealth()).toBe(false)
+  })
+})
+
+describe('postSample', () => {
+  const sample = { sample_id: 'abc' } as HandwritingSample
+  const reply = (status: number, body: unknown = {}) =>
+    mockFetch(() => Promise.resolve({ status, json: () => Promise.resolve(body) }))
+
+  it('posts the sample as JSON', async () => {
+    const fetchMock = reply(201)
+    await postSample(sample)
+    expect(fetchMock).toHaveBeenCalledWith('/api/samples', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sample),
+    })
+  })
+
+  it('maps 201 to created and 200 to an identical resend', async () => {
+    reply(201)
+    expect(await postSample(sample)).toEqual({ ok: true, sampleId: 'abc', created: true })
+    reply(200)
+    expect(await postSample(sample)).toEqual({ ok: true, sampleId: 'abc', created: false })
+  })
+
+  it.each([
+    [413, 'too_large'],
+    [409, 'conflict'],
+    [500, 'server'],
+    [503, 'server'],
+  ])('maps %i to %s', async (status, kind) => {
+    reply(status)
+    expect(await postSample(sample)).toEqual({ ok: false, kind })
+  })
+
+  it('maps 422 to invalid with the detail', async () => {
+    reply(422, { detail: ['bad'] })
+    expect(await postSample(sample)).toEqual({ ok: false, kind: 'invalid', detail: ['bad'] })
+  })
+
+  it('maps a network error', async () => {
+    mockFetch(() => Promise.reject(new TypeError('network')))
+    expect(await postSample(sample)).toEqual({ ok: false, kind: 'network' })
   })
 })
