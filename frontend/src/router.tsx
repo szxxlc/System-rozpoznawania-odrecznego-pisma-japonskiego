@@ -4,7 +4,7 @@ import RequireConsent from './components/RequireConsent'
 import ConsentPage from './pages/ConsentPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ResultPage from './pages/ResultPage'
-import WritePage from './pages/WritePage'
+import WritingPage from './pages/WritingPage'
 
 export const routes: RouteObject[] = [
   {
@@ -14,7 +14,8 @@ export const routes: RouteObject[] = [
       {
         element: <RequireConsent />,
         children: [
-          { path: '/write', element: <WritePage /> },
+          { path: '/write', element: <WritingPage mode="exercise" /> },
+          { path: '/collect', element: <WritingPage mode="collection" /> },
           { path: '/result', element: <ResultPage /> },
         ],
       },

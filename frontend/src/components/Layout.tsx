@@ -18,10 +18,10 @@ export default function Layout() {
               Zgoda
             </NavLink>
             <NavLink to="/write" className={navLinkClass}>
-              Pisanie
+              Ćwiczenie
             </NavLink>
-            <NavLink to="/result" className={navLinkClass}>
-              Wynik
+            <NavLink to="/collect" className={navLinkClass}>
+              Zbieranie danych
             </NavLink>
           </nav>
         </div>

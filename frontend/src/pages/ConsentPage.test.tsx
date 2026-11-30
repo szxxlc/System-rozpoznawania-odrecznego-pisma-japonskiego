@@ -32,7 +32,7 @@ describe('ConsentPage', () => {
     await user.click(screen.getByRole('radio', { name: 'Średnio' }))
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(screen.getByRole('heading', { name: 'Napisz znak' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
     expect(getWriter()?.writer_info).toEqual({ handedness: 'left', japanese_level: 'intermediate' })
   })
 
