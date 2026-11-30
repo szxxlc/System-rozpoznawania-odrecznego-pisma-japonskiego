@@ -2,14 +2,14 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import CharacterTemplate from '../components/CharacterTemplate'
 import StrokeOrder from '../components/StrokeOrder'
-import { postSample, type PostSampleResult } from '../api'
+import { postConsent, postSample, type PostSampleResult } from '../api'
 import type { KanaClass } from '../classes'
 import { drawClass } from '../draw'
 import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanvas'
 import { buildSample, type Mode } from '../sample'
 import { getSessionId } from '../session'
 import type { HandwritingSample } from '../types/sample'
-import { generateUuid, getWriter } from '../writer'
+import { generateUuid, getWriter, setConsentRecorded, withdrawConsent, type Writer } from '../writer'
 import type { ResultState } from './ResultPage'
 
 const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
@@ -22,6 +22,33 @@ const errorMessages = {
   no_consent: 'Nie udało się zapisać zgody – sprawdź połączenie i spróbuj ponownie.',
   server: 'Coś poszło nie tak po stronie serwera – spróbuj ponownie.',
 } as const
+
+type SendResult = PostSampleResult | { ok: false; kind: 'withdrawn' }
+
+/** Records the consent on the server and remembers locally whether that worked. */
+async function recordConsent(writer: Writer): Promise<{ ok: true } | { ok: false; kind: 'no_consent' | 'withdrawn' }> {
+  const result = await postConsent(writer)
+  setConsentRecorded(result.ok)
+  if (result.ok) return { ok: true }
+  return { ok: false, kind: result.kind === 'conflict' ? 'withdrawn' : 'no_consent' }
+}
+
+/**
+ * Sends a sample after making sure the server has the consent it requires. The consent is recorded first
+ * when it is not confirmed yet; a 403 (the server does not know it after all) records it again and retries once.
+ * The sample body is never changed, so resending is safe.
+ */
+async function sendSample(writer: Writer, sample: HandwritingSample): Promise<SendResult> {
+  if (!writer.consent_recorded) {
+    const consent = await recordConsent(writer)
+    if (!consent.ok) return consent
+  }
+  const result = await postSample(sample)
+  if (result.ok || result.kind !== 'no_consent') return result
+  const consent = await recordConsent(writer)
+  if (!consent.ok) return consent
+  return postSample(sample)
+}
 
 const headings: Record<Mode, string> = { exercise: 'Napisz znak z pamięci', collection: 'Przepisz znak' }
 
@@ -70,11 +97,18 @@ export default function WritingPage({ mode }: { mode: Mode }) {
     const sample = lastSample.current
     setSending(true)
     setError(null)
-    const result: PostSampleResult = await postSample(sample)
+    const result = await sendSample(writer, sample)
     setSending(false)
     if (result.ok) {
       const state: ResultState = { sampleId: result.sampleId, expectedClassId: kanaClass.id, mode, drawing }
       navigate('/result', { state })
+      return
+    }
+    if (result.kind === 'withdrawn') {
+      // The server knows this writer_id as withdrawn: forget it and ask for consent again (new writer_id).
+      lastSample.current = null
+      withdrawConsent()
+      navigate('/', { state: { from: collection ? '/collect' : '/write', notice: 'withdrawn' } })
       return
     }
     // A conflict means the id is taken, so resending the same body would conflict forever: build a new one.
