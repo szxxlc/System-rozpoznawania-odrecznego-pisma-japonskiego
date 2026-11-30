@@ -93,6 +93,7 @@ Schemat bazy zarządzany jest przez [Alembic](https://alembic.sqlalchemy.org) (`
 |---|---|
 | `0001` | stan bazowy: tabela `samples` (z `inference` i `feedback`) |
 | `0002` | kolumna `samples.review` i tabela `review_events` |
+| `0003` | tabela `consents` (zapis zgód i ich wycofań po stronie serwera); uruchamia się sama przy starcie, istniejące próbki zostają, nie trzeba usuwać bazy |
 
 Nowa migracja po zmianie modeli w `db.py` (z katalogu `backend/`, z ustawionym `KANA_DATA_DIR`):
 
