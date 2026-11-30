@@ -7,6 +7,7 @@ import {
   getWriter,
   hasValidConsent,
   isPersistent,
+  setConsentRecorded,
   withdrawConsent,
 } from './writer'
 
@@ -56,6 +57,36 @@ describe('writer storage', () => {
     expect(getWriter()).toBeNull()
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     expect(acceptConsent(null).writer_id).not.toBe(first.writer_id)
+  })
+
+  it('a new acceptance is not recorded on the server yet; recording it is remembered', () => {
+    expect(acceptConsent(null).consent_recorded).toBe(false)
+    setConsentRecorded(true)
+    expect(getWriter()?.consent_recorded).toBe(true)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).consent_recorded).toBe(true)
+    setConsentRecorded(false)
+    expect(getWriter()?.consent_recorded).toBe(false)
+  })
+
+  it('accepting a new version resets the recorded flag but keeps writer_id', () => {
+    const first = acceptConsent(null)
+    setConsentRecorded(true)
+    expect(acceptConsent(null).consent_recorded).toBe(false)
+    expect(getWriter()?.writer_id).toBe(first.writer_id)
+  })
+
+  it('treats a record saved before the flag existed as not recorded', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ writer_id: 'w', consent_version: consentVersion, accepted_at: 'x', writer_info: null }),
+    )
+    expect(getWriter()?.consent_recorded).toBe(false)
+    expect(hasValidConsent()).toBe(true)
+  })
+
+  it('setConsentRecorded does nothing without a writer', () => {
+    setConsentRecorded(true)
+    expect(getWriter()).toBeNull()
   })
 
   it('treats corrupt JSON as none', () => {

@@ -19,6 +19,7 @@ const errorMessages = {
   too_large: 'Zapis jest za duży – wyczyść pole i napisz znak ponownie.',
   invalid: 'Próbka ma niepoprawny format.',
   conflict: 'Coś poszło nie tak po stronie serwera – spróbuj ponownie.',
+  no_consent: 'Nie udało się zapisać zgody – sprawdź połączenie i spróbuj ponownie.',
   server: 'Coś poszło nie tak po stronie serwera – spróbuj ponownie.',
 } as const
 

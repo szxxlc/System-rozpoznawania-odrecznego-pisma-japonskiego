@@ -10,6 +10,8 @@ export type Writer = {
   writer_id: string
   consent_version: string
   accepted_at: string
+  // True once the server confirmed this consent (POST /api/consents); records saved earlier lack it.
+  consent_recorded: boolean
   writer_info: WriterInfo | null
 }
 
@@ -36,7 +38,7 @@ function read(): Writer | null {
       try {
         const parsed = JSON.parse(raw)
         if (parsed && typeof parsed.writer_id === 'string' && typeof parsed.consent_version === 'string') {
-          value = parsed as Writer
+          value = { ...parsed, consent_recorded: parsed.consent_recorded === true } as Writer
         }
       } catch {
         // corrupt value: treat as none
@@ -90,10 +92,17 @@ export function acceptConsent(writerInfo: WriterInfo | null): Writer {
     writer_id: getWriter()?.writer_id ?? generateUuid(),
     consent_version: consentVersion,
     accepted_at: new Date().toISOString(),
+    consent_recorded: false,
     writer_info: writerInfo,
   }
   write(writer)
   return writer
+}
+
+/** Remembers whether the server holds the current consent (a failed or rejected recording resets it). */
+export function setConsentRecorded(recorded: boolean): void {
+  const writer = getWriter()
+  if (writer) write({ ...writer, consent_recorded: recorded })
 }
 
 /** Forgets the writer; the next acceptance gets a new writer_id. */

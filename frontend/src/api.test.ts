@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { API_BASE, getHealth, postSample } from './api'
+import { API_BASE, getHealth, postConsent, postConsentWithdrawal, postSample } from './api'
 import type { HandwritingSample } from './types/sample'
+import type { Writer } from './writer'
 
 function mockFetch(impl: () => Promise<unknown>) {
   const fn = vi.fn(impl)
@@ -61,6 +62,7 @@ describe('postSample', () => {
 
   it.each([
     [413, 'too_large'],
+    [403, 'no_consent'],
     [409, 'conflict'],
     [500, 'server'],
     [503, 'server'],
@@ -77,5 +79,70 @@ describe('postSample', () => {
   it('maps a network error', async () => {
     mockFetch(() => Promise.reject(new TypeError('network')))
     expect(await postSample(sample)).toEqual({ ok: false, kind: 'network' })
+  })
+})
+
+describe('postConsent', () => {
+  const writer = {
+    writer_id: 'w1',
+    consent_version: '2',
+    accepted_at: '2026-05-01T10:00:00.000Z',
+    consent_recorded: false,
+    writer_info: { handedness: 'left', japanese_level: null },
+  } as Writer
+  const reply = (status: number) => mockFetch(() => Promise.resolve({ status, json: () => Promise.resolve({}) }))
+
+  it('posts only the id, version and acceptance time', async () => {
+    const fetchMock = reply(201)
+    await postConsent(writer)
+    expect(fetchMock).toHaveBeenCalledWith('/api/consents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writer_id: 'w1', consent_version: '2', accepted_at: '2026-05-01T10:00:00.000Z' }),
+    })
+  })
+
+  it.each([
+    [201, { ok: true }],
+    [200, { ok: true }],
+    [409, { ok: false, kind: 'conflict' }],
+    [422, { ok: false, kind: 'invalid' }],
+    [500, { ok: false, kind: 'server' }],
+  ])('maps %i', async (status, expected) => {
+    reply(status)
+    expect(await postConsent(writer)).toEqual(expected)
+  })
+
+  it('maps a network error', async () => {
+    mockFetch(() => Promise.reject(new TypeError('network')))
+    expect(await postConsent(writer)).toEqual({ ok: false, kind: 'network' })
+  })
+})
+
+describe('postConsentWithdrawal', () => {
+  const reply = (status: number) => mockFetch(() => Promise.resolve({ status, json: () => Promise.resolve({}) }))
+
+  it('posts the writer id', async () => {
+    const fetchMock = reply(200)
+    await postConsentWithdrawal('w1')
+    expect(fetchMock).toHaveBeenCalledWith('/api/consents/withdraw', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writer_id: 'w1' }),
+    })
+  })
+
+  it.each([
+    [200, { ok: true }],
+    [422, { ok: false, kind: 'invalid' }],
+    [503, { ok: false, kind: 'server' }],
+  ])('maps %i', async (status, expected) => {
+    reply(status)
+    expect(await postConsentWithdrawal('w1')).toEqual(expected)
+  })
+
+  it('maps a network error', async () => {
+    mockFetch(() => Promise.reject(new TypeError('network')))
+    expect(await postConsentWithdrawal('w1')).toEqual({ ok: false, kind: 'network' })
   })
 })
