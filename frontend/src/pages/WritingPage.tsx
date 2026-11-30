@@ -76,6 +76,8 @@ export default function WritingPage({ mode }: { mode: Mode }) {
       navigate('/result', { state })
       return
     }
+    // A conflict means the id is taken, so resending the same body would conflict forever: build a new one.
+    if (result.kind === 'conflict') lastSample.current = null
     if (result.kind === 'invalid') console.error('Sample rejected by the API:', result.detail)
     setError(result.kind)
   }

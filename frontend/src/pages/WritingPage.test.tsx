@@ -128,6 +128,20 @@ describe('WritingPage', () => {
     expect(second.strokes).toHaveLength(2)
   })
 
+  it('uses a new sample_id when retrying after a conflict', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockFetch(409, 201)
+    renderAt('/write')
+    drawStroke()
+    await user.click(screen.getByRole('button', { name: 'Wyślij' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Wyślij' }))
+    await screen.findByRole('heading', { name: 'Próbka zapisana' })
+    const [first, second] = sentBodies(fetchMock)
+    expect(second.sample_id).not.toBe(first.sample_id)
+  })
+
   it('shows messages for too large and invalid samples', async () => {
     const user = userEvent.setup()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

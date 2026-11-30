@@ -125,7 +125,7 @@ Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Be
 | `device` | `pointer_type` z pola do pisania + `deviceInfo()` |
 | `canvas`, `strokes`, `clear_count` | `HandwritingCanvas` |
 
-**Bezpieczne ponawianie.** `sample_id` i `created_at` powstają przy pierwszej próbie wysłania i razem z całym ciałem żądania są zapamiętane; ponowienie po błędzie wysyła dokładnie to samo ciało (backend odpowiada wtedy 200 zamiast tworzyć duplikat). Gdy użytkownik dorysuje coś po nieudanej próbie, powstaje nowa próbka z nowym `sample_id` (stary identyfikator z inną treścią dałby 409). Każdy nowy znak ma nowy `sample_id`, a pole do pisania jest po nim tworzone od nowa.
+**Bezpieczne ponawianie.** `sample_id` i `created_at` powstają przy pierwszej próbie wysłania i razem z całym ciałem żądania są zapamiętane; ponowienie po błędzie wysyła dokładnie to samo ciało (backend odpowiada wtedy 200 zamiast tworzyć duplikat). Gdy użytkownik dorysuje coś po nieudanej próbie, powstaje nowa próbka z nowym `sample_id` (stary identyfikator z inną treścią dałby 409). Po odpowiedzi 409 zapamiętane ciało jest porzucane, więc kolejna próba też zbuduje próbkę z nowym `sample_id` (zamiast w nieskończoność powtarzać ten sam konflikt). Każdy nowy znak ma nowy `sample_id`, a pole do pisania jest po nim tworzone od nowa.
 
 **Komunikaty błędów** (`role="alert"`):
 
