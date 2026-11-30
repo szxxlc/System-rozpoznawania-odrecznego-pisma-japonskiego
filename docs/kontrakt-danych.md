@@ -27,7 +27,7 @@ Jedna próbka = jeden napisany znak z **pełną trajektorią online**.
 | `clear_count`, `writer_info` | frontend | ile razy wyczyszczono pole; opcjonalnie ręka pisząca i poziom japońskiego |
 | `inference` | backend | predykcja modelu: `model_version` (`mock` bez prawdziwego modelu), klasa, `score`, `top_k`, czas |
 | `feedback` | backend (z decyzji użytkownika) | `ai_marked_correct`, `user_final_marked_correct` |
-| `review` | recenzent | `status` (`unreviewed` / `verified` / `rejected`), `verified_class_id`, `usable_for_training` |
+| `review` | recenzent (panel `/review`) | `status` (`unreviewed` / `verified` / `rejected`), `verified_class_id`, `usable_for_training`, `notes`; `reviewer` i `reviewed_at` ustawia serwer |
 
 ## Najważniejsze zasady
 
@@ -37,10 +37,11 @@ Jedna próbka = jeden napisany znak z **pełną trajektorią online**.
    - `inference.predicted_character` – co rozpoznał model (zapisywane raz, nigdy nie nadpisywane),
    - `feedback.user_final_marked_correct` – samoocena użytkownika (nie jest etykietą treningową),
    - `review.verified_class_id` – co faktycznie napisano, po niezależnej weryfikacji (może być inny znak niż zadany).
-3. Do treningu trafiają tylko próbki z `review.status = verified` i `usable_for_training = true`.
-4. `score` to wynik modelu (np. softmax), **nie** skalibrowane prawdopodobieństwo.
-5. Tryb `collection` (z widocznym wzorcem) i `exercise` (z pamięci) to różne warunki zbierania – w analizach rozdzielamy je lub raportujemy.
-6. Mysz zwraca stały nacisk (0,5) – nacisk ma sens tylko dla `pen`.
+3. **Recenzja jest zmienna, ale ma pełną historię.** Recenzent identyfikowany tokenem (nazwa z `KANA_REVIEWER_TOKENS`) zapisuje decyzję w panelu; każda kolejna nadpisuje `review`, a poprzednie zostają w tabeli `review_events` (tylko dopisywanie: kto, kiedy, jaka decyzja). `reviewer` i `reviewed_at` ustawia serwer, nigdy klient. `submission`, `inference` i `feedback` nie są przez recenzję zmieniane.
+4. Do treningu trafiają tylko próbki z `review.status = verified` i `usable_for_training = true`.
+5. `score` to wynik modelu (np. softmax), **nie** skalibrowane prawdopodobieństwo.
+6. Tryb `collection` (z widocznym wzorcem) i `exercise` (z pamięci) to różne warunki zbierania – w analizach rozdzielamy je lub raportujemy.
+7. Mysz zwraca stały nacisk (0,5) – nacisk ma sens tylko dla `pen`.
 
 ## Reguły sprawdzane poza schematem
 
