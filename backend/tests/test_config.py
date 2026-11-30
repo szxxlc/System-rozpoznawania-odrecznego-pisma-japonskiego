@@ -36,3 +36,36 @@ def test_unrelated_kana_variables_are_ignored(monkeypatch, tmp_path):
 def test_max_body_bytes_must_be_positive(tmp_path):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, data_dir=tmp_path, max_body_bytes=0)
+
+
+def test_reviewer_tokens_default_to_none(tmp_path):
+    assert Settings(_env_file=None, data_dir=tmp_path).reviewer_tokens == {}
+
+
+def test_reviewer_tokens_are_parsed_from_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("KANA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("KANA_REVIEWER_TOKENS", "anna:tok-a, jan:tok:with:colons")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.reviewer_tokens == {"anna": "tok-a", "jan": "tok:with:colons"}
+
+
+def test_empty_reviewer_tokens_variable_disables_the_panel(monkeypatch, tmp_path):
+    monkeypatch.setenv("KANA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("KANA_REVIEWER_TOKENS", "")
+
+    assert Settings(_env_file=None).reviewer_tokens == {}
+
+
+@pytest.mark.parametrize(
+    "value", ["notoken", ":tok", "anna:", "anna:a,anna:b", "anna:same,jan:same"]
+)
+def test_invalid_reviewer_tokens_are_rejected_without_leaking_them(monkeypatch, tmp_path, value):
+    monkeypatch.setenv("KANA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("KANA_REVIEWER_TOKENS", value)
+
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None)
+
+    assert "same" not in str(error.value)

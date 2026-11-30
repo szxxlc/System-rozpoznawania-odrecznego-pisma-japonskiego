@@ -1,6 +1,6 @@
 # backend
 
-API w Pythonie (FastAPI + SQLite): walidacja i trwały zapis próbek pisma, predykcja przez adapter modelu `kana-ml` (na razie atrapa) oraz zapis oceny użytkownika. Później: panel weryfikacji i eksport danych.
+API w Pythonie (FastAPI + SQLite): walidacja i trwały zapis próbek pisma, predykcja przez adapter modelu `kana-ml` (na razie atrapa) oraz zapis oceny użytkownika. Panel weryfikacji (recenzja próbek) działa; później: eksport danych.
 
 - Każda wysłana próbka jest zapisywana **przed** wywołaniem modelu – błąd predykcji nie może zgubić danych.
 - Próbka jest walidowana wspólnym kodem z [`shared/`](../shared/) (pakiet `kana-shared`, instalowany jako edytowalny).
@@ -28,8 +28,25 @@ Skopiuj `.env.example` do `.env` i ustaw wartości (zmienne środowiskowe z pref
 | `KANA_CORS_ORIGINS` | dozwolone originy frontendu, rozdzielone przecinkami (domyślnie brak) |
 | `KANA_MAX_BODY_BYTES` | limit rozmiaru żądania w bajtach (domyślnie 1048576) |
 | `KANA_PREDICTOR` | wybór predyktora z pakietu `kana-ml` (domyślnie `mock`; prawdziwy model w zadaniu #27) |
+| `KANA_REVIEWER_TOKENS` | recenzenci panelu: pary `nazwa:token` rozdzielone przecinkami (domyślnie puste = panel wyłączony) |
 
 `KANA_DATA_DIR` musi leżeć **poza repozytorium** – aplikacja nie uruchomi się, jeśli wskazuje katalog wewnątrz niego. Katalog jest tworzony przy starcie.
+
+### Tokeny recenzentów
+
+Panel weryfikacji (`/review` we frontendzie, endpointy `/api/review`) jest dostępny tylko z tokenem. Każdy recenzent ma własną parę `nazwa:token`:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # wygeneruj token
+```
+
+```
+KANA_REVIEWER_TOKENS=anna:<token-anny>,jan:<token-jana>
+```
+
+- Nazwa trafia do `review.reviewer` i do historii decyzji; tokeny nie są nigdzie logowane ani zwracane. Nazwy i tokeny muszą być niepuste i się nie powtarzać (błędny format zatrzymuje start z komunikatem bez wartości tokenów).
+- Klient wysyła `Authorization: Bearer <token>`. Brak tokenów w konfiguracji = panel wyłączony (endpointy `/api/review` zwracają 404). Zły lub brakujący token = 401 `{"detail": "invalid reviewer token"}`.
+- Wyciek tokenu: usuń go z `KANA_REVIEWER_TOKENS`, wstaw nowy i zrestartuj serwer.
 
 ## Uruchomienie
 
@@ -48,12 +65,45 @@ Dokumentacja interaktywna (Swagger): <http://localhost:8000/docs>.
 | `POST /api/samples/{sample_id}/predict` | predykcja dla zapisanej próbki; zwraca sekcję `inference` | 200 predykcja (nowa lub zapisana wcześniej), 404 brak próbki, 503 błąd predyktora (próbka zostaje, można ponowić) |
 | `POST /api/samples/{sample_id}/feedback` | ocena użytkownika `{"user_final_marked_correct": true\|false}`; zwraca sekcję `feedback` | 200 zapisano lub ta sama decyzja ponownie, 404 brak próbki, 409 brak predykcji albo inna decyzja niż zapisana, 422 błędne ciało żądania |
 
+### Panel weryfikacji
+
+Wszystkie endpointy wymagają nagłówka `Authorization: Bearer <token>` (zob. „Tokeny recenzentów”).
+
+| Endpoint | Opis | Kody odpowiedzi |
+|---|---|---|
+| `GET /api/review/samples` | lista próbek, najnowsze najpierw: `{ "total", "items": [...] }`; filtry: `expected_class_id`, `predicted_class_id`, `user_changed` (`true` – użytkownik zmienił ocenę AI, czyli jest `feedback` i `user_final_marked_correct` ≠ `ai_marked_correct`), `pointer_type`, `mode`, `status` (`unreviewed` obejmuje próbki bez `review`); stronicowanie `limit` (1–200, domyślnie 50) i `offset` | 200, 401, 404 panel wyłączony, 422 błędny parametr |
+| `GET /api/review/samples/{sample_id}` | pełny rekord (`submission` + `inference`, `feedback`, `review`), `received_at` i `history` (decyzje chronologicznie: `reviewer`, `created_at`, `review`) | 200, 401, 404 |
+| `POST /api/review/samples/{sample_id}` | decyzja `{ "status": "verified"\|"rejected"\|"unreviewed", "verified_class_id": int\|null, "usable_for_training": bool, "notes": string\|null }`; zwraca zapisane `review` | 200, 401, 404, 422 |
+
+- Recenzent i `reviewed_at` ustawia serwer (z tokenu i zegara), klient ich nie wysyła. Złożony rekord przechodzi `validate_sample`, więc obowiązują reguły schematu: `rejected` i `unreviewed` wymagają `usable_for_training = false`, `unreviewed` wymaga `verified_class_id = null`, `verified` wymaga znanej klasy. Naruszenie = 422 `{"detail": ["opis", ...]}`.
+- Recenzja jest **zmienna**: każda decyzja nadpisuje `samples.review` i dopisuje wiersz do tabeli `review_events` (tylko dopisywanie; wiersze nie są zmieniane ani usuwane) w jednej transakcji. Endpointy recenzji nigdy nie zmieniają `submission`, `inference` ani `feedback`.
+- Kolumna `review` w bazie ma tę samą nazwę co sekcja rekordu, więc loader `kana_ml.samples` czyta ją bez zmian.
+
 Klient nie wysyła pól `inference`, `feedback` i `review` – ustawia je serwer ([kontrakt danych](../docs/kontrakt-danych.md)). Błąd 422 ma postać `{"detail": ["opis błędu", ...]}`.
 
 - `inference` jest zapisywane **raz**: kolejne wywołania `predict` zwracają zapisany wynik i nie uruchamiają modelu ponownie. Znak oczekiwany (`task.expected_*`) i przewidziany (`inference.predicted_*`) są przechowywane osobno, a `submission` pozostaje dokładnie tym, co wysłał klient.
 - `feedback.ai_marked_correct` oblicza serwer (czy `predicted_class_id` równa się `expected_class_id`) – klient wysyła tylko swoją decyzję.
 - Liczy się pierwsza decyzja użytkownika: ponowne wysłanie tej samej zwraca zapisany wynik, inna decyzja kończy się kodem 409.
-- Tabela `samples` dostała kolumny `inference` i `feedback`. Migracji jeszcze nie ma (planowane z #25), więc przy nieaktualnej bazie aplikacja odmawia startu i wypisuje, których kolumn brakuje. Usuń wtedy plik `kana.sqlite3` (oraz `-wal`/`-shm`) z `KANA_DATA_DIR` – baza zostanie utworzona od nowa.
+
+## Migracje bazy
+
+Schemat bazy zarządzany jest przez [Alembic](https://alembic.sqlalchemy.org) (`src/kana_backend/migrations/`, konfiguracja CLI w `alembic.ini`). Przy starcie aplikacja sama wykonuje `upgrade head`: świeża baza powstaje od razu w aktualnej wersji, a baza w starszej wersji jest uaktualniana; gdy jest aktualna, nic się nie dzieje. Adres bazy pochodzi z ustawień (`KANA_DATA_DIR`), nie z `alembic.ini`.
+
+| Rewizja | Zmiana |
+|---|---|
+| `0001` | stan bazowy: tabela `samples` (z `inference` i `feedback`) |
+| `0002` | kolumna `samples.review` i tabela `review_events` |
+
+Nowa migracja po zmianie modeli w `db.py` (z katalogu `backend/`, z ustawionym `KANA_DATA_DIR`):
+
+```bash
+uv run alembic revision -m "opis zmiany"   # utwórz pusty plik w migrations/versions/ i uzupełnij upgrade()/downgrade()
+uv run alembic upgrade head                # (opcjonalnie) ręczne uaktualnienie bazy z ustawień
+```
+
+Migracje piszemy ręcznie (zmiany tabel SQLite przez `op.batch_alter_table`); `--autogenerate` też zadziała, ale wymaga dostępnej bazy w aktualnej wersji, a wynik trzeba przejrzeć. Test `test_migrations_match_the_models` pilnuje, żeby migracje dawały dokładnie ten schemat, który opisują modele.
+
+**Baza sprzed Alembica.** Jeśli plik `kana.sqlite3` powstał przed wprowadzeniem migracji (ma tabele, ale nie ma tabeli `alembic_version`), aplikacja odmawia startu z jasnym komunikatem i niczego nie zmienia. Jednorazowo usuń wtedy plik `kana.sqlite3` (oraz `-wal`/`-shm`) z `KANA_DATA_DIR` – baza zostanie utworzona od nowa. Dotyczy to tylko lokalnych baz deweloperskich.
 
 ## Testy i lint
 

@@ -18,18 +18,41 @@ def _split_csv(value: object) -> object:
     return value
 
 
+def _parse_reviewer_tokens(value: object) -> object:
+    """Parse "name:token,name2:token2" into {name: token}. Messages never quote a token."""
+    if not isinstance(value, str):
+        return value
+    tokens: dict[str, str] = {}
+    for item in (part.strip() for part in value.split(",") if part.strip()):
+        name, separator, token = item.partition(":")
+        name, token = name.strip(), token.strip()
+        if not separator or not name or not token:
+            raise ValueError("each reviewer token must have the form name:token")
+        if name in tokens:
+            raise ValueError(f"duplicate reviewer name {name!r}")
+        if token in tokens.values():
+            raise ValueError("reviewer tokens must be unique")
+        tokens[name] = token
+    return tokens
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="KANA_",
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,  # validation errors must not echo reviewer tokens
     )
 
     data_dir: Path
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_split_csv)] = []
     max_body_bytes: int = Field(default=1_048_576, gt=0)
     predictor: str = "mock"
+    # Reviewer name -> secret token; empty disables the review panel API.
+    reviewer_tokens: Annotated[
+        dict[str, str], NoDecode, BeforeValidator(_parse_reviewer_tokens)
+    ] = Field(default={}, repr=False)
 
     @field_validator("data_dir")
     @classmethod

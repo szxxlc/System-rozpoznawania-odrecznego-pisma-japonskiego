@@ -14,7 +14,8 @@ from kana_ml.inference import Predictor, load_predictor
 
 from kana_backend.body_limit import BodyLimitMiddleware
 from kana_backend.config import Settings
-from kana_backend.db import create_db_engine, create_session_factory, create_tables
+from kana_backend.db import create_db_engine, create_session_factory, run_migrations
+from kana_backend.review import router as review_router
 from kana_backend.samples import router as samples_router
 
 
@@ -27,19 +28,20 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         engine = create_db_engine(settings.db_path)
-        create_tables(engine)
+        run_migrations(engine)
         app.state.session_factory = create_session_factory(engine)
         yield
         engine.dispose()
 
     app = FastAPI(title="Kana backend", lifespan=lifespan)
     app.state.predictor = predictor
+    app.state.reviewer_tokens = settings.reviewer_tokens
     app.add_middleware(BodyLimitMiddleware, max_body_bytes=settings.max_body_bytes)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
         allow_credentials=False,
     )
 
@@ -54,4 +56,5 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
         return {"status": "ok"}
 
     app.include_router(samples_router)
+    app.include_router(review_router)
     return app
