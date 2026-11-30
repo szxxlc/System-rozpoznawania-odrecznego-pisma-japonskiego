@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HandwritingSample } from '../types/sample'
+import { renderStrokes } from './renderStrokes'
 import {
   addPoints,
   clear,
@@ -20,8 +21,6 @@ export type Drawing = {
 }
 
 const MAX_CSS_SIZE = 360
-const INK_COLOR = '#0f172a'
-const INK_WIDTH = 4
 
 const currentDpr = () => window.devicePixelRatio || 1
 
@@ -60,19 +59,7 @@ export default function HandwritingCanvas({ onChange }: { onChange?: (drawing: D
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d') // null in jsdom
     if (!canvas || !ctx) return
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, cssSize, cssSize)
-    ctx.strokeStyle = INK_COLOR
-    ctx.lineWidth = INK_WIDTH
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    for (const { points } of recorder.current.strokes) {
-      ctx.beginPath()
-      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)))
-      // A single point is drawn as a dot thanks to the round cap.
-      if (points.length === 1) ctx.lineTo(points[0].x, points[0].y)
-      ctx.stroke()
-    }
+    renderStrokes(ctx, recorder.current.strokes, { dpr, size: cssSize })
   }, [cssSize, dpr])
 
   // Measuring the container needs the DOM, hence the one-off state update after mount.
