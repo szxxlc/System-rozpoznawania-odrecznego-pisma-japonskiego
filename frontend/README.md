@@ -36,11 +36,12 @@ Zmienne środowiskowe (wzór w `.env.example`):
 
 ## Struktura
 
-- `src/router.tsx` – trasy: `/` (zgoda), `/write` (pisanie), `/result` (wynik; obie za `RequireConsent`), pozostałe → „Nie znaleziono strony”.
+- `src/router.tsx` – trasy: `/` (zgoda), `/write` (ćwiczenie), `/collect` (zbieranie danych), `/result` (wynik; trzy ostatnie za `RequireConsent`), pozostałe → „Nie znaleziono strony”.
 - `src/consent.ts`, `src/writer.ts`, `src/device.ts` – zgoda, identyfikator autora i metadane urządzenia (zob. „Zgoda i identyfikator autora”).
 - `src/components/` – `Layout` (nagłówek, nawigacja, stopka), `ApiStatus` (stan połączenia z API), `ButtonLink`, `CharacterTemplate` i `StrokeOrder` (zob. „Wzorce znaków”).
-- `src/pages/` – szkielety ekranów.
-- `src/api.ts` – klient API (`apiFetch`, `getHealth`).
+- `src/pages/` – ekrany: `ConsentPage`, `WritingPage` (oba tryby pisania), `ResultPage` (szkielet do #13), `NotFoundPage`.
+- `src/sample.ts`, `src/session.ts`, `src/draw.ts` – składanie próbki, identyfikator sesji i losowanie znaku (zob. „Tryby pisania i wysyłanie próbek”).
+- `src/api.ts` – klient API (`apiFetch`, `getHealth`, `postSample`).
 - `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika i rysowanie); zob. „Pole do pisania”.
 - `src/types/sample.ts` – typy próbki wygenerowane ze schematu (`npm run gen:types`).
 - `src/classes.ts` – zestaw klas wczytywany bezpośrednio z `shared/classes.json` (alias `@shared`), bez kopii danych; pomocnicze `classById`, `strokeOrderFile`, `strokeOrderUrl`.
@@ -48,11 +49,11 @@ Zmienne środowiskowe (wzór w `.env.example`):
 ## Zgoda i identyfikator autora
 
 - **Źródło tekstu** – `docs/zgoda.md` (alias `@docs`, import `?raw`, renderowany przez `react-markdown`). `src/consent.ts` wyciąga z niego wersję (`consent_version`), tekst dla uczestnika, treść pola wyboru i napis przycisku. Nowa zgoda = edycja `docs/zgoda.md` + podniesienie `consent_version`; wszyscy użytkownicy akceptują ją ponownie.
-- **Zapis lokalny** – w `localStorage` pod kluczem `momo.writer.v1`: `writer_id`, `consent_version`, `accepted_at` (ISO) oraz opcjonalne `writer_info` (ręka, znajomość japońskiego; „Wolę nie podawać” = `null`). Czas akceptacji jest tylko lokalny; z każdą próbką (#10) pójdzie `consent_version`.
+- **Zapis lokalny** – w `localStorage` pod kluczem `momo.writer.v1`: `writer_id`, `consent_version`, `accepted_at` (ISO) oraz opcjonalne `writer_info` (ręka, znajomość japońskiego; „Wolę nie podawać” = `null`). Czas akceptacji jest tylko lokalny; z każdą próbką idzie `consent_version`.
 - **Identyfikator** – losowy UUID v4 z `crypto.getRandomValues` (a nie `crypto.randomUUID`, który wymaga bezpiecznego kontekstu), więc działa też przez http w sieci lokalnej (np. tablety). Ekran zgody pokazuje pierwsze 8 znaków jako „kod uczestnika” (tak nazywa go zgoda v2) – użytkownik podaje go w wiadomości do administratora, by skorzystać ze swoich praw (np. usunięcia próbek).
 - **Wycofanie zgody** – przycisk „Wycofaj zgodę” (z potwierdzeniem) usuwa zapis; kolejna akceptacja nadaje nowy identyfikator. Gdy przeglądarka blokuje `localStorage`, zgoda trzymana jest w pamięci do zamknięcia karty, a ekran wyświetla ostrzeżenie.
-- **Ochrona tras** – `/write` i `/result` przekierowują na `/`, dopóki zgoda w bieżącej wersji nie jest udzielona (`RequireConsent`).
-- **Metadane urządzenia** – `deviceInfo()` (`user_agent`, `platform`) będzie dołączane do próbek w #10.
+- **Ochrona tras** – `/write`, `/collect` i `/result` przekierowują na `/`, dopóki zgoda w bieżącej wersji nie jest udzielona (`RequireConsent`, który przekazuje w stanie routera adres docelowy `from`).
+- **Metadane urządzenia** – `deviceInfo()` (`user_agent`, `platform`) jest dołączane do każdej próbki.
 - **Prywatność** – nie zbieramy imienia, e-maila ani innych danych osobowych; identyfikator jest losowy i pseudonimowy.
 - **Zgoda v2** – obejmuje administratora, okres przechowywania i prawa uczestnika (#47). Zapis zgody po stronie serwera to zadanie #48.
 
@@ -99,3 +100,38 @@ npm run dev -- --host
 ```
 
 Otwórz `http://<IP komputera>:5173` na urządzeniu w tej samej sieci (Windows może zapytać o zaporę – zezwól w sieci prywatnej). Backend jest osiągany przez proxy Vite, więc nie trzeba go wystawiać osobno. Uwaga: przez `http` brak `getCoalescedEvents()`, więc trajektoria jest rzadsza niż pod HTTPS.
+
+## Tryby pisania i wysyłanie próbek
+
+Jeden komponent `WritingPage` obsługuje oba tryby; tryb wybiera trasa. Znak jest losowany równomiernie spośród aktywnych klas, nigdy ten sam dwa razy z rzędu. „Pomiń znak” losuje inny znak bez wysyłania.
+
+| Trasa | Tryb | Co widzi użytkownik | Zapisane w `task` |
+|---|---|---|---|
+| `/write` | ćwiczenie | nazwa znaku (romaji) i alfabet; bez wzorca i kolejności kresek – pisanie z pamięci | `mode: "exercise"`, `reference_glyph_shown: false` |
+| `/collect` | zbieranie danych | romaji, alfabet, wzorzec znaku obok pola oraz przełącznik „Pokaż kolejność kresek” | `mode: "collection"`, `reference_glyph_shown: true` |
+
+Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Bez zgody przekierowuje on na ekran zgody, po której aplikacja wraca do żądanego trybu (`/collect`); dozwolone cele powrotu to tylko `/write` i `/collect`, każdy inny trafia na `/write`. Po udanym zapisie (201 lub 200) aplikacja przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; ekran wyniku jest na razie szkieletem („Próbka zapisana” i „Następny znak” wracający do tego samego trybu), a predykcja i informacja zwrotna dojdą w #13.
+
+**Składanie próbki** (`buildSample` w `src/sample.ts`, czysta funkcja):
+
+| Pole | Źródło |
+|---|---|
+| `schema_version` | `shared/sample.schema.json` (`properties.schema_version.const`) |
+| `sample_id`, `created_at` | ustalane przy pierwszej próbie wysłania danego znaku (zob. niżej) |
+| `session_id` | `src/session.ts` – UUID jednej karty przeglądarki w `sessionStorage` (`momo.session.v1`); nowa karta = nowa sesja; gdy `sessionStorage` jest zablokowany, id trzymane w pamięci |
+| `writer_id`, `consent_version`, `writer_info` | zapis uczestnika (`src/writer.ts`) |
+| `app_version` | wersja z `package.json` wstrzyknięta przez Vite (`__APP_VERSION__`) |
+| `class_set_version`, `task.expected_*` | `shared/classes.json` |
+| `device` | `pointer_type` z pola do pisania + `deviceInfo()` |
+| `canvas`, `strokes`, `clear_count` | `HandwritingCanvas` |
+
+**Bezpieczne ponawianie.** `sample_id` i `created_at` powstają przy pierwszej próbie wysłania i razem z całym ciałem żądania są zapamiętane; ponowienie po błędzie wysyła dokładnie to samo ciało (backend odpowiada wtedy 200 zamiast tworzyć duplikat). Gdy użytkownik dorysuje coś po nieudanej próbie, powstaje nowa próbka z nowym `sample_id` (stary identyfikator z inną treścią dałby 409). Po odpowiedzi 409 zapamiętane ciało jest porzucane, więc kolejna próba też zbuduje próbkę z nowym `sample_id` (zamiast w nieskończoność powtarzać ten sam konflikt). Każdy nowy znak ma nowy `sample_id`, a pole do pisania jest po nim tworzone od nowa.
+
+**Komunikaty błędów** (`role="alert"`):
+
+| Sytuacja | Komunikat |
+|---|---|
+| brak połączenia | „Nie udało się wysłać – sprawdź połączenie i spróbuj ponownie.” (ponowienie wysyła to samo ciało) |
+| 413 | „Zapis jest za duży – wyczyść pole i napisz znak ponownie.” |
+| 422 | „Próbka ma niepoprawny format.” (szczegóły w `console.error`) |
+| 409, 5xx | „Coś poszło nie tak po stronie serwera – spróbuj ponownie.” |
