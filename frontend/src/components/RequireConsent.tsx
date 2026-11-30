@@ -1,7 +1,9 @@
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { hasValidConsent } from '../writer'
 
-// Pages behind this wrapper need a valid consent; otherwise the writer is sent to the consent screen.
+// Pages behind this wrapper need a valid consent; otherwise the writer is sent to the consent screen,
+// which returns them to the requested page (router state "from") after acceptance.
 export default function RequireConsent() {
-  return hasValidConsent() ? <Outlet /> : <Navigate to="/" replace />
+  const { pathname } = useLocation()
+  return hasValidConsent() ? <Outlet /> : <Navigate to="/" replace state={{ from: pathname }} />
 }

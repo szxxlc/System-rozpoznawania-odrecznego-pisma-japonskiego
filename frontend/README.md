@@ -52,7 +52,7 @@ Zmienne środowiskowe (wzór w `.env.example`):
 - **Zapis lokalny** – w `localStorage` pod kluczem `momo.writer.v1`: `writer_id`, `consent_version`, `accepted_at` (ISO) oraz opcjonalne `writer_info` (ręka, znajomość japońskiego; „Wolę nie podawać” = `null`). Czas akceptacji jest tylko lokalny; z każdą próbką idzie `consent_version`.
 - **Identyfikator** – losowy UUID v4 z `crypto.getRandomValues` (a nie `crypto.randomUUID`, który wymaga bezpiecznego kontekstu), więc działa też przez http w sieci lokalnej (np. tablety). Ekran zgody pokazuje pierwsze 8 znaków jako „kod uczestnika” (tak nazywa go zgoda v2) – użytkownik podaje go w wiadomości do administratora, by skorzystać ze swoich praw (np. usunięcia próbek).
 - **Wycofanie zgody** – przycisk „Wycofaj zgodę” (z potwierdzeniem) usuwa zapis; kolejna akceptacja nadaje nowy identyfikator. Gdy przeglądarka blokuje `localStorage`, zgoda trzymana jest w pamięci do zamknięcia karty, a ekran wyświetla ostrzeżenie.
-- **Ochrona tras** – `/write`, `/collect` i `/result` przekierowują na `/`, dopóki zgoda w bieżącej wersji nie jest udzielona (`RequireConsent`).
+- **Ochrona tras** – `/write`, `/collect` i `/result` przekierowują na `/`, dopóki zgoda w bieżącej wersji nie jest udzielona (`RequireConsent`, który przekazuje w stanie routera adres docelowy `from`).
 - **Metadane urządzenia** – `deviceInfo()` (`user_agent`, `platform`) jest dołączane do każdej próbki.
 - **Prywatność** – nie zbieramy imienia, e-maila ani innych danych osobowych; identyfikator jest losowy i pseudonimowy.
 - **Zgoda v2** – obejmuje administratora, okres przechowywania i prawa uczestnika (#47). Zapis zgody po stronie serwera to zadanie #48.
@@ -110,7 +110,7 @@ Jeden komponent `WritingPage` obsługuje oba tryby; tryb wybiera trasa. Znak jes
 | `/write` | ćwiczenie | nazwa znaku (romaji) i alfabet; bez wzorca i kolejności kresek – pisanie z pamięci | `mode: "exercise"`, `reference_glyph_shown: false` |
 | `/collect` | zbieranie danych | romaji, alfabet, wzorzec znaku obok pola oraz przełącznik „Pokaż kolejność kresek” | `mode: "collection"`, `reference_glyph_shown: true` |
 
-Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Bez zgody przekierowuje on na ekran zgody, po której aplikacja otwiera ćwiczenie (`/write`) – tryb zbierania danych wybiera się wtedy w nawigacji („Zbieranie danych”). Po udanym zapisie (201 lub 200) aplikacja przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; ekran wyniku jest na razie szkieletem („Próbka zapisana” i „Następny znak” wracający do tego samego trybu), a predykcja i informacja zwrotna dojdą w #13.
+Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Bez zgody przekierowuje on na ekran zgody, po której aplikacja wraca do żądanego trybu (`/collect`); dozwolone cele powrotu to tylko `/write` i `/collect`, każdy inny trafia na `/write`. Po udanym zapisie (201 lub 200) aplikacja przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; ekran wyniku jest na razie szkieletem („Próbka zapisana” i „Następny znak” wracający do tego samego trybu), a predykcja i informacja zwrotna dojdą w #13.
 
 **Składanie próbki** (`buildSample` w `src/sample.ts`, czysta funkcja):
 

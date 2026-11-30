@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import ButtonLink from '../components/ButtonLink'
 import { checkboxLabel, consentVersion, participantText, startLabel } from '../consent'
 import {
@@ -56,7 +56,15 @@ function RadioGroup<T extends string>({
   )
 }
 
+// Only the writing routes are valid targets after consent (no open redirect via router state).
+const writingRoutes = ['/write', '/collect']
+function useTarget() {
+  const from = (useLocation().state as { from?: unknown } | null)?.from
+  return typeof from === 'string' && writingRoutes.includes(from) ? from : '/write'
+}
+
 function ConsentForm() {
+  const target = useTarget()
   const navigate = useNavigate()
   const [agreed, setAgreed] = useState(false)
   const [handedness, setHandedness] = useState<Handedness | ''>('')
@@ -65,7 +73,7 @@ function ConsentForm() {
   function submit(e: FormEvent) {
     e.preventDefault()
     acceptConsent({ handedness: handedness || null, japanese_level: level || null })
-    navigate('/write')
+    navigate(target)
   }
 
   return (
@@ -99,6 +107,7 @@ function ConsentForm() {
 }
 
 function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: string }) {
+  const target = useTarget()
   const [confirming, setConfirming] = useState(false)
   return (
     <div className="space-y-4">
@@ -108,7 +117,7 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
         wiadomości, jeśli chcesz skorzystać ze swoich praw (np. usunięcia próbek).
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <ButtonLink to="/write">Dalej</ButtonLink>
+        <ButtonLink to={target}>Dalej</ButtonLink>
         {confirming ? (
           <>
             <span role="alert">Na pewno wycofać zgodę?</span>
