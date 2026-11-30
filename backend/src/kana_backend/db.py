@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import JSON, DateTime, Engine, create_engine, event, inspect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -50,20 +52,19 @@ def create_session_factory(engine: Engine) -> sessionmaker:
     return sessionmaker(engine, expire_on_commit=False)
 
 
-def create_tables(engine: Engine) -> None:
-    Base.metadata.create_all(engine)
-    _check_schema_is_current(engine)
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
-def _check_schema_is_current(engine: Engine) -> None:
-    """create_all never alters existing tables, so refuse to run on an outdated database."""
-    inspector = inspect(engine)
-    for table in Base.metadata.tables.values():
-        existing = {column["name"] for column in inspector.get_columns(table.name)}
-        missing = [column.name for column in table.columns if column.name not in existing]
-        if missing:
-            raise RuntimeError(
-                f"Outdated database schema: table '{table.name}' lacks columns "
-                f"{', '.join(missing)} (database file: {engine.url.database}). "
-                "Delete the development database file or migrate it."
-            )
+def run_migrations(engine: Engine) -> None:
+    """Bring the database to the latest schema revision (a no-op when it is current)."""
+    tables = set(inspect(engine).get_table_names())
+    if tables and "alembic_version" not in tables:
+        raise RuntimeError(
+            f"The database {engine.url.database} predates migrations (it has tables but no "
+            "alembic_version). Delete the development database file (and its -wal/-shm files) "
+            "so it is created again."
+        )
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.attributes["engine"] = engine
+    command.upgrade(config, "head")
