@@ -23,6 +23,11 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def iso_utc(moment: datetime) -> str:
+    """SQLite returns naive datetimes; everything is stored in UTC."""
+    return moment.replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")
+
+
 class Base(DeclarativeBase):
     pass
 

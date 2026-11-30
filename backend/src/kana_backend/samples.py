@@ -8,10 +8,11 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sample_validation import validate_sample
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.orm import Session
 
-from kana_backend.db import Sample
+from kana_backend.db import Consent, Sample
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,16 @@ SERVER_SET_FIELDS = ("inference", "feedback", "review")
 
 def _unprocessable(errors: list[str]) -> JSONResponse:
     return JSONResponse({"detail": errors}, status_code=422)
+
+
+def _consent_recorded(session: Session, sample: dict) -> bool:
+    """True when the writer has a non-withdrawn consent for the sample's consent version."""
+    consent = select(Consent.id).where(
+        Consent.writer_id == sample["writer_id"],
+        Consent.consent_version == sample["consent_version"],
+        Consent.withdrawn_at.is_(None),
+    )
+    return session.scalar(consent) is not None
 
 
 @router.post("/samples")
@@ -53,6 +64,9 @@ async def submit_sample(request: Request) -> JSONResponse:
     statement = insert(Sample).values(**row).on_conflict_do_nothing(index_elements=["sample_id"])
 
     with request.app.state.session_factory() as session:
+        # Consent is required to store a new sample; resending a stored one stays idempotent.
+        if session.get(Sample, sample_id) is None and not _consent_recorded(session, body):
+            return JSONResponse({"detail": "consent not recorded"}, status_code=403)
         inserted = session.execute(statement).rowcount == 1
         session.commit()
         if inserted:
