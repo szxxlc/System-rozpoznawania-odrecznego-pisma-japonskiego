@@ -1,63 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '../router'
+import { drawStroke, mockFetch, pointer, renderAt, sentBodies, submissions, consentPosts } from '../test-helpers'
 import { acceptConsent, getWriter, setConsentRecorded, withdrawConsent } from '../writer'
 
-const pointer = (extra: PointerEventInit = {}): PointerEventInit => ({
-  pointerId: 1,
-  pointerType: 'mouse',
-  isPrimary: true,
-  button: 0,
-  pressure: 0.5,
-  clientX: 50,
-  clientY: 60,
-  ...extra,
-})
-
-function renderAt(path: string) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
-}
-
-function drawStroke() {
-  const canvas = screen.getByLabelText('Pole do pisania znaku')
-  fireEvent.pointerDown(canvas, pointer())
-  fireEvent.pointerMove(canvas, pointer({ clientX: 90, clientY: 100 }))
-  fireEvent.pointerUp(canvas, pointer({ clientX: 90, clientY: 100 }))
-}
-
 const prompt = () => screen.getByRole('heading', { level: 1 }).nextElementSibling!.textContent
-
-type Reply = number | 'network'
-
-function answer(next: Reply) {
-  return next === 'network'
-    ? Promise.reject(new TypeError('network'))
-    : Promise.resolve({ status: next, json: () => Promise.resolve({}) })
-}
-
-// Fetch mock answering sample submissions with the given statuses in turn ('network' rejects instead).
-// Consent recordings are answered by `consentReplies` the same way (201 by default). Other calls (the
-// footer's health check) always fail, so they do not use up the replies.
-function mockFetch(replies: Reply[] | Reply, consentReplies: Reply[] | Reply = 201) {
-  const queues = { '/api/samples': [replies].flat(), '/api/consents': [consentReplies].flat() }
-  const fn = vi.fn((url: string) => {
-    const queue = queues[url as keyof typeof queues]
-    if (!queue) return Promise.reject(new TypeError('network'))
-    return answer(queue.length > 1 ? queue.shift()! : queue[0])
-  })
-  vi.stubGlobal('fetch', fn)
-  return fn
-}
-
-// The footer also calls the health endpoint, so look at sample submissions only.
-const submissions = (fn: ReturnType<typeof mockFetch>) =>
-  (fn.mock.calls as unknown as [string, RequestInit][]).filter(([url]) => url === '/api/samples')
-const consentPosts = (fn: ReturnType<typeof mockFetch>) =>
-  (fn.mock.calls as unknown as [string, RequestInit][]).filter(([url]) => url === '/api/consents')
-const sentBodies = (fn: ReturnType<typeof mockFetch>) => submissions(fn).map(([, init]) => JSON.parse(init.body as string))
 
 beforeEach(() => {
   localStorage.clear()
