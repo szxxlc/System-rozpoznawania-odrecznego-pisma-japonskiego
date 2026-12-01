@@ -103,6 +103,38 @@ Otwórz <https://momo.adrian-goral.dev/api/health> (oczekiwane `{"status":"ok"}`
 
 Actions → **App Control** (gałąź `main`): `logs` (pole `lines`), `status`, `stop`, `start`, `restart`. Działa w tej samej grupie współbieżności co deploy, więc nie nakłada się na wdrożenie. Logi na Pi: `journalctl -u momo -f`.
 
+## Prywatność logów (#62)
+
+Zgoda v3 (`docs/zgoda.md`) obiecuje, że nie przechowujemy adresów IP uczestników. Dlatego `momo.service` uruchamia uvicorna **bez** `--proxy-headers` i `--forwarded-allow-ips`: uvicorn nie czyta `X-Forwarded-For`, więc log dostępowy (`journalctl -u momo`, App Control → `logs`) pokazuje zawsze `127.0.0.1` (lokalny adres `cloudflared`; ruch wchodzi tylko przez tunel). Backend nigdy nie korzysta z adresu klienta. Test `backend/tests/test_deploy_config.py` pilnuje, żeby te flagi nie wróciły.
+
+### Aktualizacja jednostki na Pi
+
+Użytkownik `momo` celowo nie może instalować jednostek systemd (kontroluje kopię repozytorium, więc mógłby usunąć `User=momo` i zdobyć roota). Zrobi to admin (`eddy`):
+
+```bash
+# na komputerze
+scp -P 2025 -r deploy eddy@<HOST>:~/momo-setup/
+# na Pi, jako eddy
+sudo install -m 644 ~/momo-setup/deploy/momo.service /etc/systemd/system/momo.service
+sudo systemctl daemon-reload && sudo systemctl restart momo
+```
+
+Alternatywnie pełny, idempotentny skrypt: `sudo bash ~/momo-setup/deploy/setup-pi.sh "<klucz publiczny deployu>"` (robi też `daemon-reload` i restartuje `momo` tylko wtedy, gdy działała).
+
+**Kontrola dryfu jednostek:** krok deployu „Check the systemd units are up to date” porównuje (`cmp -s`) `~/app/deploy/momo.service`, `momo-backup.service` i `momo-backup.timer` z `/etc/systemd/system/`. Przy różnicy deploy kończy się błędem **przed** `uv sync` i restartem (na Pi nic się nie zmienia); po aktualizacji jednostek uruchom deploy ponownie.
+
+### Czyszczenie starych wpisów z IP
+
+Dziennik systemd jest wspólny dla wszystkich usług na Pi i nie da się go czyścić per usługa. Jedyna metoda usuwa **wszystkie** zarchiwizowane logi, także bota:
+
+```bash
+sudo journalctl --rotate && sudo journalctl --vacuum-time=1s
+```
+
+### Weryfikacja
+
+Wejdź z telefonu (poza Wi-Fi domu) na publiczny adres, a potem Actions → **App Control** → `logs`: w nowych wpisach ma być wyłącznie `127.0.0.1`.
+
 ## Kopie zapasowe
 
 Kopie **nigdy nie przechodzą przez GitHub** (repozytorium jest publiczne, a baza zawiera dane osobowe uczestników). Nie ma kopii poza domem w chmurze – to świadoma decyzja.
@@ -158,6 +190,7 @@ Jeśli kopia jest starsza niż schemat, Alembic zmigruje bazę przy starcie.
 
 ## Bezpieczeństwo
 
+- W logach nie ma adresów IP uczestników (patrz Prywatność logów).
 - Aplikacja nasłuchuje tylko na `127.0.0.1`; na świat wystawia ją wyłącznie tunel Cloudflare.
 - Dedykowany użytkownik `momo` bez dostępu do innych usług; sudo ograniczone do `start|stop|restart momo`.
 - Sekrety (`DEPLOY_SSH_KEY`, `PROD_ENV`, tokeny recenzentów) tylko w sekretach GitHub; w repozytorium wyłącznie szablon `deploy/prod.env.example`. `.env` na Pi ma uprawnienia 600.
