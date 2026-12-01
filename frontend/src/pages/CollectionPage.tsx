@@ -28,7 +28,7 @@ export default function CollectionPage() {
   const [progress, setProgress] = useState<Progress | null>(loadProgress)
   const [running, setRunning] = useState(false)
   const [summary, setSummary] = useState<Summary | null>(null)
-  // The writer's preference (default: visible); the value at submit time is what the sample records.
+  // The writer's preference (default: visible); a character records whether the diagram was visible at any time.
   const [showStrokes, setShowStrokes] = useState(true)
 
   const start = () => {
@@ -154,6 +154,13 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
   const kanaClass = classById(progress.plan[progress.index])
   const [drawing, setDrawing] = useState<Drawing | null>(null)
   const { sending, error, submit, discardBody } = useSampleSubmission()
+  // Whether the diagram was visible at any moment of this character (the series remounts per character, so it resets).
+  const [strokeOrderSeen, setStrokeOrderSeen] = useState(showStrokes)
+
+  const handleToggleStrokes = () => {
+    if (!showStrokes) setStrokeOrderSeen(true)
+    onToggleStrokes()
+  }
 
   const handleChange = (next: Drawing) => {
     discardBody()
@@ -167,7 +174,7 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
         drawing,
         kanaClass,
         mode: 'collection',
-        strokeOrderShown: showStrokes,
+        strokeOrderShown: strokeOrderSeen,
         writer,
         sessionId: getSessionId(),
         sampleId: generateUuid(),
@@ -202,7 +209,7 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
           <HandwritingCanvas onChange={handleChange} />
         </div>
       </div>
-      <button type="button" aria-pressed={showStrokes} onClick={onToggleStrokes} className={buttonClass}>
+      <button type="button" aria-pressed={showStrokes} onClick={handleToggleStrokes} className={buttonClass}>
         {showStrokes ? 'Ukryj kolejność kresek' : 'Pokaż kolejność kresek'}
       </button>
       {showStrokes && (
