@@ -28,6 +28,23 @@ def test_valid_sample_is_stored(client, settings, submission):
     assert rows[0][1] is not None
 
 
+def test_schema_1_1_0_sample_is_stored(client, settings):
+    sample = load_example("submission_v1_1.json")
+
+    response = client.post("/api/samples", json=sample)
+
+    assert response.status_code == 201
+    assert len(stored_rows(settings)) == 1
+
+
+def test_schema_1_1_0_sample_without_stroke_order_shown_is_rejected(client, settings):
+    sample = load_example("submission_v1_1.json")
+    del sample["task"]["stroke_order_shown"]
+
+    assert client.post("/api/samples", json=sample).status_code == 422
+    assert stored_rows(settings) == []
+
+
 def test_stored_submission_equals_sent(client, settings, submission):
     client.post("/api/samples", json=submission)
 

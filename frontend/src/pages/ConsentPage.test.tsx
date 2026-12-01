@@ -58,8 +58,33 @@ describe('ConsentPage', () => {
     renderAt('/collect')
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(await screen.findByRole('heading', { name: 'Przepisz znak' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych' })).toBeInTheDocument()
   })
+
+  it('keeps the query string of the requested page through the consent', async () => {
+    const user = userEvent.setup()
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/collect?powtorzenia=2'] })} />)
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
+
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
+    expect(screen.getByLabelText('Liczba powtórzeń')).toHaveValue('2')
+  })
+
+  it('keeps the query string on "Dalej" and drops a hash or a foreign path', () => {
+    acceptConsent({ handedness: null, japanese_level: null })
+    renderAt('/', { from: '/collect?powtorzenia=3#x' })
+    expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect?powtorzenia=3')
+  })
+
+  it.each(['/result?x=1', '//evil.example/collect', 'https://evil.example/collect', '/collectx?a=1'])(
+    'does not follow the target %s',
+    (from) => {
+      acceptConsent({ handedness: null, japanese_level: null })
+      renderAt('/', { from })
+      expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/write')
+    },
+  )
 
   it('returns to /write when /write was requested', async () => {
     const user = userEvent.setup()

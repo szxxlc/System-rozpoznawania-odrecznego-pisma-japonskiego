@@ -27,7 +27,7 @@ def test_class_set_has_92_unique_kana_with_consecutive_ids():
         assert h["romaji"] == k["romaji"]
 
 
-@pytest.mark.parametrize("name", ["submission.json", "record.json"])
+@pytest.mark.parametrize("name", ["submission.json", "submission_v1_1.json", "record.json"])
 def test_valid_examples_pass(name):
     assert validate_sample(load(EXAMPLES / name)) == []
 
@@ -35,6 +35,25 @@ def test_valid_examples_pass(name):
 @pytest.mark.parametrize("path", sorted((EXAMPLES / "invalid").glob("*.json")), ids=lambda p: p.stem)
 def test_invalid_examples_fail(path):
     assert validate_sample(load(path)) != []
+
+
+def test_schema_1_1_0_requires_stroke_order_shown():
+    sample = load(EXAMPLES / "submission_v1_1.json")
+    del sample["task"]["stroke_order_shown"]
+    assert validate_sample(sample) != []
+
+
+def test_old_schema_1_0_0_stays_valid_without_stroke_order_shown():
+    sample = load(EXAMPLES / "submission.json")
+    assert sample["schema_version"] == "1.0.0"
+    assert "stroke_order_shown" not in sample["task"]
+    assert validate_sample(sample) == []
+
+
+def test_unknown_schema_version_is_rejected():
+    sample = load(EXAMPLES / "submission_v1_1.json")
+    sample["schema_version"] = "2.0.0"
+    assert validate_sample(sample) != []
 
 
 def test_feedback_does_not_need_to_agree_with_ai():

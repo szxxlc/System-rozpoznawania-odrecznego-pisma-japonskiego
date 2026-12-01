@@ -12,4 +12,4 @@ Katalog jest instalowalny jako pakiet `kana-shared` (tryb edytowalny, bo moduł 
 
 Opis pól i zasad: [docs/kontrakt-danych.md](../docs/kontrakt-danych.md).
 
-Zmiana któregoś z tych plików wymaga podniesienia wersji i sprawdzenia wszystkich trzech części.
+Zmiana któregoś z tych plików wymaga podniesienia wersji i sprawdzenia wszystkich trzech części. Schemat próbki akceptuje wszystkie dotychczasowe `schema_version` (najnowsza jest ostatnia w `enum`), żeby zapisane próbki nadal przechodziły walidację; historia wersji: [docs/kontrakt-danych.md](../docs/kontrakt-danych.md).
