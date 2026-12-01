@@ -45,6 +45,10 @@ for unit in momo.service momo-backup.service momo-backup.timer; do
   install -m 644 "$here/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
+# Pick up a changed unit; a stopped app (e.g. via App Control) stays stopped.
+if systemctl is-active --quiet momo.service; then
+  systemctl restart momo.service
+fi
 systemctl enable momo.service
 systemctl enable --now momo-backup.timer
 
