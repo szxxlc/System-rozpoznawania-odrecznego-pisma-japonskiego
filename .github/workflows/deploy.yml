@@ -1,0 +1,144 @@
+name: Deploy Prod
+
+# Manual deploy to the Raspberry Pi. Run it from the Actions tab on the main branch.
+# Leave "commit" empty to deploy the latest main, or give an older commit from main to roll back.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit SHA from main to deploy (empty = latest main; use an older one to roll back)
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  DEPLOY_USER: momo
+  DEPLOY_PORT: "2025"
+
+jobs:
+  resolve:
+    name: Pick commit
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: pick
+        name: Check the commit is on main
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [ -z "$COMMIT" ]; then
+            sha=$(git rev-parse origin/main)
+          else
+            if ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
+              echo "::error::'$COMMIT' is not a commit SHA."
+              exit 1
+            fi
+            if ! sha=$(git rev-parse --verify --quiet "$COMMIT^{commit}"); then
+              echo "::error::Commit $COMMIT does not exist."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$sha" origin/main; then
+              echo "::error::Commit $COMMIT is not on main. Only commits merged to main can be deployed."
+              exit 1
+            fi
+          fi
+          echo "Deploying $(git log -1 --format='%h %s' "$sha")"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
+
+  deploy:
+    name: Deploy to Raspberry Pi
+    needs: [resolve, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      # The Pi has no Node: the frontend is built here and uploaded as frontend/dist.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Upload code
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          git rev-parse HEAD > REVISION
+          # The data lives outside app/ (/home/momo/data), backend/.env is written from a secret
+          # in the next step; excluding .env and .venv also keeps --delete away from them.
+          rsync -az --delete \
+            --exclude .git --exclude .venv --exclude node_modules --exclude __pycache__ \
+            --exclude /backend/.env \
+            -e "ssh -p $DEPLOY_PORT" \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:app/"
+
+      - name: Upload .env
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          PROD_ENV: ${{ secrets.PROD_ENV }}
+        run: |
+          if [ -z "$PROD_ENV" ]; then
+            echo "::error::The PROD_ENV secret is empty. Paste the whole production .env into it (see deploy/prod.env.example)."
+            exit 1
+          fi
+          printf '%s\n' "$PROD_ENV" | ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            'umask 077 && cat > ~/app/backend/.env.tmp && mv ~/app/backend/.env.tmp ~/app/backend/.env'
+
+      - name: Install dependencies and restart the app
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" '
+            set -e
+            cd ~/app/backend
+            ~/.local/bin/uv sync --frozen --no-dev
+            sudo /usr/bin/systemctl restart momo
+            healthy=
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              sleep 3
+              if systemctl is-active --quiet momo && curl -fsS http://127.0.0.1:8100/api/health >/dev/null; then
+                healthy=1
+                break
+              fi
+            done
+            if [ -z "$healthy" ]; then
+              echo "::error::The app did not become healthy. Last log lines:"
+              journalctl -u momo -n 50 --no-pager
+              exit 1
+            fi
+            echo "App is running version $(cat ~/app/REVISION)"
+          '
