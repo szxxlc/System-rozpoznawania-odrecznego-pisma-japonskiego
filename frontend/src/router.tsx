@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import Layout from './components/Layout'
 import RequireConsent from './components/RequireConsent'
+import CollectionPage from './pages/CollectionPage'
 import ConsentPage from './pages/ConsentPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ResultPage from './pages/ResultPage'
@@ -17,8 +18,8 @@ export const routes: RouteObject[] = [
       {
         element: <RequireConsent />,
         children: [
-          { path: '/write', element: <WritingPage mode="exercise" /> },
-          { path: '/collect', element: <WritingPage mode="collection" /> },
+          { path: '/write', element: <WritingPage /> },
+          { path: '/collect', element: <CollectionPage /> },
           { path: '/result', element: <ResultPage /> },
         ],
       },

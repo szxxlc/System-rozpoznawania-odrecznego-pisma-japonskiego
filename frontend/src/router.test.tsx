@@ -27,15 +27,8 @@ describe('routing', () => {
     expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Zbieranie danych' }))
-    expect(screen.getByRole('heading', { name: 'Przepisz znak' })).toBeInTheDocument()
-    const toggle = screen.getByRole('button', { name: 'Pokaż kolejność kresek' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByRole('img', { name: /Kolejność kresek/ })).not.toBeInTheDocument()
-    await user.click(toggle)
-    expect(screen.getByRole('button', { name: 'Ukryj kolejność kresek' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('img', { name: /Kolejność kresek/ })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Ukryj kolejność kresek' }))
-    expect(screen.queryByRole('img', { name: /Kolejność kresek/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Zbieranie danych' }))
+    expect(screen.getByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
   })
 
   it('redirects /write, /collect and /result to consent without consent', () => {

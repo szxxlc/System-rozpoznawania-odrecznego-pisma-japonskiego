@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import CharacterTemplate from '../components/CharacterTemplate'
-import StrokeOrder from '../components/StrokeOrder'
 import type { KanaClass } from '../classes'
 import { drawClass } from '../draw'
 import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanvas'
-import { buildSample, type Mode } from '../sample'
+import { buildSample } from '../sample'
 import { getSessionId } from '../session'
 import { errorMessages, useSampleSubmission } from '../useSampleSubmission'
 import { generateUuid } from '../writer'
@@ -13,19 +11,15 @@ import type { ResultState } from './ResultPage'
 
 const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
 
-const headings: Record<Mode, string> = { exercise: 'Napisz znak z pamięci', collection: 'Przepisz znak' }
 
-/** One writing task at a time; `mode` decides whether the reference glyph is shown (collection) or not (exercise). */
-export default function WritingPage({ mode }: { mode: Mode }) {
+/** Exercise: one character at a time, written from memory (no reference glyph), then the AI result. */
+export default function WritingPage() {
   const navigate = useNavigate()
   const [kanaClass, setKanaClass] = useState<KanaClass>(() => drawClass(null))
   // Changing the key remounts the canvas: every sample gets a fresh recorder and clear count.
   const [canvasKey, setCanvasKey] = useState(0)
   const [drawing, setDrawing] = useState<Drawing | null>(null)
-  const [showStrokes, setShowStrokes] = useState(false)
   const { sending, error, submit, discardBody, reset } = useSampleSubmission()
-
-  const collection = mode === 'collection'
 
   const handleChange = (next: Drawing) => {
     discardBody()
@@ -36,7 +30,6 @@ export default function WritingPage({ mode }: { mode: Mode }) {
     setKanaClass((previous) => drawClass(previous))
     setCanvasKey((k) => k + 1)
     setDrawing(null)
-    setShowStrokes(false)
     reset()
   }
 
@@ -46,8 +39,8 @@ export default function WritingPage({ mode }: { mode: Mode }) {
       buildSample({
         drawing,
         kanaClass,
-        mode,
-        strokeOrderShown: collection && showStrokes,
+        mode: 'exercise',
+        strokeOrderShown: false,
         writer,
         sessionId: getSessionId(),
         sampleId: generateUuid(),
@@ -55,41 +48,23 @@ export default function WritingPage({ mode }: { mode: Mode }) {
       }),
     )
     if (sampleId === null) return
-    const state: ResultState = { sampleId, expectedClassId: kanaClass.id, mode, drawing }
+    const state: ResultState = { sampleId, expectedClassId: kanaClass.id, mode: 'exercise', drawing }
     navigate('/result', { state })
   }
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">{headings[mode]}</h1>
+      <h1 className="text-2xl font-bold">Napisz znak z pamięci</h1>
       <p>
         <span className="sr-only">Napisz znak: </span>
         <span className="text-5xl font-bold">{kanaClass.romaji}</span>{' '}
         <span className="text-slate-700">({kanaClass.script})</span>
       </p>
       <div className="flex flex-col items-center gap-6 md:flex-row md:items-start">
-        {collection && <CharacterTemplate classId={kanaClass.id} />}
         <div className="w-full">
           <HandwritingCanvas key={canvasKey} onChange={handleChange} />
           {import.meta.env.DEV && drawing && <CaptureSummary drawing={drawing} />}
         </div>
       </div>
-      {collection && (
-        <>
-          <button
-            type="button"
-            aria-pressed={showStrokes}
-            onClick={() => setShowStrokes((v) => !v)}
-            className={buttonClass}
-          >
-            {showStrokes ? 'Ukryj kolejność kresek' : 'Pokaż kolejność kresek'}
-          </button>
-          {showStrokes && (
-            <div>
-              <StrokeOrder classId={kanaClass.id} />
-            </div>
-          )}
-        </>
-      )}
       {error && (
         <p role="alert" className="font-medium text-red-700">
           {errorMessages[error]}

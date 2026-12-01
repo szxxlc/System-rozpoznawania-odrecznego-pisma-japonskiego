@@ -22,13 +22,6 @@ describe('WritingPage', () => {
     expect(screen.queryByRole('button', { name: /kolejność kresek/ })).not.toBeInTheDocument()
   })
 
-  it('collection mode shows the template and the stroke order toggle', () => {
-    renderAt('/collect')
-    expect(screen.getByRole('heading', { name: 'Przepisz znak' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /Wzorzec znaku/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pokaż kolejność kresek' })).toBeInTheDocument()
-  })
-
   it('disables Wyślij until something is drawn', () => {
     renderAt('/write')
     expect(screen.getByRole('button', { name: 'Wyślij' })).toBeDisabled()
@@ -36,19 +29,21 @@ describe('WritingPage', () => {
     expect(screen.getByRole('button', { name: 'Wyślij' })).toBeEnabled()
   })
 
-  it('sends the sample and opens the result with the mode', async () => {
+  it('sends the sample and opens the result', async () => {
     const user = userEvent.setup()
     const fetchMock = mockFetch(201)
-    renderAt('/collect')
+    renderAt('/write')
     drawStroke()
     await user.click(screen.getByRole('button', { name: 'Wyślij' }))
 
     expect(await screen.findByRole('heading', { name: 'Próbka zapisana' })).toBeInTheDocument()
     const [body] = sentBodies(fetchMock)
-    expect(body.task.mode).toBe('collection')
-    expect(body.task.reference_glyph_shown).toBe(true)
+    expect(body.schema_version).toBe('1.1.0')
+    expect(body.task.mode).toBe('exercise')
+    expect(body.task.reference_glyph_shown).toBe(false)
+    expect(body.task.stroke_order_shown).toBe(false)
     expect(body.device.pointer_type).toBe('mouse')
-    expect((await screen.findByRole('link', { name: 'Następny znak' }))).toHaveAttribute('href', '/collect')
+    expect((await screen.findByRole('link', { name: 'Następny znak' }))).toHaveAttribute('href', '/write')
   })
 
   it('after a network error shows an alert and retries with the identical body', async () => {
@@ -218,7 +213,7 @@ describe('WritingPage consent recording', () => {
   it('sends the writer back to the consent page when the server says it was withdrawn', async () => {
     const user = userEvent.setup()
     const fetchMock = mockFetch(201, [409, 201])
-    renderAt('/collect')
+    renderAt('/write')
     const oldId = getWriter()!.writer_id
     await send(user)
 
@@ -230,7 +225,7 @@ describe('WritingPage consent recording', () => {
 
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(await screen.findByRole('heading', { name: 'Przepisz znak' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
     expect(getWriter()!.writer_id).not.toBe(oldId)
   })
 })

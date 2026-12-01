@@ -58,7 +58,7 @@ describe('ConsentPage', () => {
     renderAt('/collect')
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(await screen.findByRole('heading', { name: 'Przepisz znak' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych' })).toBeInTheDocument()
   })
 
   it('returns to /write when /write was requested', async () => {
