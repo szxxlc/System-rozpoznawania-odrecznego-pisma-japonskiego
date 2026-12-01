@@ -1,0 +1,25 @@
+# systemd service for the Raspberry Pi. The app runs as the `momo` user from /home/momo/app,
+# where the "Deploy Prod" GitHub Actions workflow uploads the code and creates backend/.venv.
+# setup-pi.sh installs and enables it; the first deploy starts it.
+#   journalctl -u momo -f           # live logs
+#
+# Listens on 127.0.0.1 only: the Cloudflare Tunnel (same host) is the public entry point.
+# Settings come from backend/.env (WorkingDirectory is backend/, see prod.env.example).
+
+[Unit]
+Description=MOMO kana handwriting app (API + frontend)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=momo
+WorkingDirectory=/home/momo/app/backend
+ExecStart=/home/momo/app/backend/.venv/bin/uvicorn kana_backend.main:create_app --factory \
+    --host 127.0.0.1 --port 8100 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
