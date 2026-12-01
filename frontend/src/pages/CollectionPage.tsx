@@ -185,7 +185,7 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
           value={progress.index}
           max={progress.plan.length}
           aria-label="Postęp serii"
-          className="w-full"
+          className="momo-progress"
         />
         <p className="text-sm text-slate-700">
           Znak {progress.index + 1} / {progress.plan.length}

@@ -21,3 +21,31 @@ html,
 body {
   overscroll-behavior: none;
 }
+
+/* Series progress bar: white track with a ring, slate-900 fill (green on white lacks contrast). */
+.momo-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background-color: rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.2);
+  color: #0f172a;
+}
+
+.momo-progress::-webkit-progress-bar {
+  background-color: rgb(255 255 255 / 0.7);
+}
+
+.momo-progress::-webkit-progress-value {
+  background-color: #0f172a;
+  border-radius: 9999px;
+}
+
+.momo-progress::-moz-progress-bar {
+  background-color: #0f172a;
+  border-radius: 9999px;
+}
