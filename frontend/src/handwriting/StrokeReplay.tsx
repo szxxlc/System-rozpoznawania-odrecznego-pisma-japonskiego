@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { renderStrokes } from '../handwriting/renderStrokes'
+import { renderStrokes } from './renderStrokes'
 import type { HandwritingSample } from '../types/sample'
 
 const DISPLAY_SIZE = 320
