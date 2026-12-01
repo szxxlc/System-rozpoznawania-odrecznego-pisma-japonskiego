@@ -39,8 +39,10 @@ Zmienne środowiskowe (wzór w `.env.example`):
 - `src/router.tsx` – trasy: `/` (zgoda), `/write` (ćwiczenie), `/collect` (zbieranie danych), `/result` (wynik; trzy ostatnie za `RequireConsent`), `/review` i `/review/:sampleId` (panel recenzji, bez `RequireConsent`, bez linku w nawigacji), pozostałe → „Nie znaleziono strony”.
 - `src/consent.ts`, `src/writer.ts`, `src/device.ts` – zgoda, identyfikator autora i metadane urządzenia (zob. „Zgoda i identyfikator autora”).
 - `src/components/` – `Layout` (nagłówek, nawigacja, stopka), `ApiStatus` (stan połączenia z API), `ButtonLink`, `CharacterTemplate` i `StrokeOrder` (zob. „Wzorce znaków”).
-- `src/pages/` – ekrany: `ConsentPage`, `WritingPage` (oba tryby pisania), `ResultPage` (zob. „Ekran wyniku”), `NotFoundPage`.
+- `src/pages/` – ekrany: `ConsentPage`, `WritingPage` (ćwiczenie), `CollectionPage` (seria zbierania danych), `ResultPage` (zob. „Ekran wyniku”), `NotFoundPage`.
 - `src/sample.ts`, `src/session.ts`, `src/draw.ts` – składanie próbki, identyfikator sesji i losowanie znaku (zob. „Tryby pisania i wysyłanie próbek”).
+- `src/useSampleSubmission.ts` – wysyłanie próbki (zgoda, bezpieczne ponawianie, błędy) wspólne dla ćwiczenia i serii.
+- `src/collection/` – `plan.ts` (kolejność serii) i `progress.ts` (zapis postępu); zob. „Seria zbierania danych”.
 - `src/api.ts` – klient API (`apiFetch`, `getHealth`, `postSample`, `postPredict`, `postFeedback` i funkcje zgody).
 - `src/review/` – panel recenzji (zob. „Panel recenzji”).
 - `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek), `renderStrokes.ts` (czyste rysowanie kresek), `StrokeReplay.tsx` (podgląd i odtwarzanie zapisu, używany w panelu recenzji i na ekranie wyniku) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika); zob. „Pole do pisania”.
@@ -116,29 +118,32 @@ Otwórz `http://<IP komputera>:5173` na urządzeniu w tej samej sieci (Windows m
 
 ## Tryby pisania i wysyłanie próbek
 
-Jeden komponent `WritingPage` obsługuje oba tryby; tryb wybiera trasa. Znak jest losowany równomiernie spośród aktywnych klas, nigdy ten sam dwa razy z rzędu. „Pomiń znak” losuje inny znak bez wysyłania.
+Dwa tryby mają osobne ekrany:
 
 | Trasa | Tryb | Co widzi użytkownik | Zapisane w `task` |
 |---|---|---|---|
-| `/write` | ćwiczenie | nazwa znaku (romaji) i alfabet; bez wzorca i kolejności kresek – pisanie z pamięci | `mode: "exercise"`, `reference_glyph_shown: false` |
-| `/collect` | zbieranie danych | romaji, alfabet, wzorzec znaku obok pola oraz przełącznik „Pokaż kolejność kresek” | `mode: "collection"`, `reference_glyph_shown: true` |
+| `/write` (`WritingPage`) | ćwiczenie | nazwa znaku (romaji) i alfabet; bez wzorca i kolejności kresek – pisanie z pamięci; po wysłaniu ekran wyniku | `mode: "exercise"`, `reference_glyph_shown: false`, `stroke_order_shown: false` |
+| `/collect` (`CollectionPage`) | zbieranie danych | seria wszystkich znaków (zob. „Seria zbierania danych”): romaji, alfabet, wzorzec znaku obok pola i diagram kolejności kresek z przełącznikiem; bez ekranu wyniku i bez predykcji | `mode: "collection"`, `reference_glyph_shown: true`, `stroke_order_shown` zgodnie z przełącznikiem |
 
-Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Bez zgody przekierowuje on na ekran zgody, po której aplikacja wraca do żądanego trybu (`/collect`); dozwolone cele powrotu to tylko `/write` i `/collect`, każdy inny trafia na `/write`. Po udanym zapisie (201 lub 200) aplikacja przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; dalszy ciąg opisuje „Ekran wyniku”.
+W ćwiczeniu znak jest losowany równomiernie spośród aktywnych klas, nigdy ten sam dwa razy z rzędu; „Pomiń znak” losuje inny znak bez wysyłania. Po udanym zapisie (201 lub 200) ćwiczenie przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; dalszy ciąg opisuje „Ekran wyniku”.
+
+Bez zgody oba adresy przekierowują na ekran zgody, po której aplikacja wraca do żądanej strony razem z parametrami zapytania (np. `/collect?powtorzenia=2`); dozwolone cele powrotu to tylko ścieżki `/write` i `/collect`, każdy inny trafia na `/write`, a fragment `#...` jest odrzucany.
 
 **Składanie próbki** (`buildSample` w `src/sample.ts`, czysta funkcja):
 
 | Pole | Źródło |
 |---|---|
-| `schema_version` | `shared/sample.schema.json` (`properties.schema_version.const`) |
+| `schema_version` | `shared/sample.schema.json` – najnowsza wersja, czyli ostatni element `enum` w `properties.schema_version` (starsze schemat tylko akceptuje) |
 | `sample_id`, `created_at` | ustalane przy pierwszej próbie wysłania danego znaku (zob. niżej) |
 | `session_id` | `src/session.ts` – UUID jednej karty przeglądarki w `sessionStorage` (`momo.session.v1`); nowa karta = nowa sesja; gdy `sessionStorage` jest zablokowany, id trzymane w pamięci |
 | `writer_id`, `consent_version`, `writer_info` | zapis uczestnika (`src/writer.ts`) |
 | `app_version` | wersja z `package.json` wstrzyknięta przez Vite (`__APP_VERSION__`) |
 | `class_set_version`, `task.expected_*` | `shared/classes.json` |
+| `task.stroke_order_shown` | czy diagram kolejności kresek był widoczny w chwili wysłania (ćwiczenie: zawsze `false`; seria: stan przełącznika) |
 | `device` | `pointer_type` z pola do pisania + `deviceInfo()` |
 | `canvas`, `strokes`, `clear_count` | `HandwritingCanvas` |
 
-**Bezpieczne ponawianie.** `sample_id` i `created_at` powstają przy pierwszej próbie wysłania i razem z całym ciałem żądania są zapamiętane; ponowienie po błędzie wysyła dokładnie to samo ciało (backend odpowiada wtedy 200 zamiast tworzyć duplikat). Gdy użytkownik dorysuje coś po nieudanej próbie, powstaje nowa próbka z nowym `sample_id` (stary identyfikator z inną treścią dałby 409). Po odpowiedzi 409 zapamiętane ciało jest porzucane, więc kolejna próba też zbuduje próbkę z nowym `sample_id` (zamiast w nieskończoność powtarzać ten sam konflikt). Każdy nowy znak ma nowy `sample_id`, a pole do pisania jest po nim tworzone od nowa.
+**Bezpieczne ponawianie** (hook `useSampleSubmission`, wspólny dla ćwiczenia i serii)**.** `sample_id` i `created_at` powstają przy pierwszej próbie wysłania i razem z całym ciałem żądania są zapamiętane; ponowienie po błędzie wysyła dokładnie to samo ciało (backend odpowiada wtedy 200 zamiast tworzyć duplikat). Gdy użytkownik dorysuje coś po nieudanej próbie, powstaje nowa próbka z nowym `sample_id` (stary identyfikator z inną treścią dałby 409). Po odpowiedzi 409 zapamiętane ciało jest porzucane, więc kolejna próba też zbuduje próbkę z nowym `sample_id` (zamiast w nieskończoność powtarzać ten sam konflikt). Każdy nowy znak ma nowy `sample_id`, a pole do pisania jest po nim tworzone od nowa.
 
 **Komunikaty błędów** (`role="alert"`):
 
@@ -149,9 +154,20 @@ Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Be
 | 422 | „Próbka ma niepoprawny format.” (szczegóły w `console.error`) |
 | 409, 5xx | „Coś poszło nie tak po stronie serwera – spróbuj ponownie.” |
 
+## Seria zbierania danych
+
+Trasa `/collect` prowadzi osobę przez wszystkie 92 znaki w losowej kolejności. Link do udostępnienia: `https://momo.adrian-goral.dev/collect`; liczbę powtórzeń można ustawić w linku: `https://momo.adrian-goral.dev/collect?powtorzenia=2` (1, 2 lub 3; inna wartość oznacza 1, a na ekranie startowym można ją zmienić).
+
+- **Ekran startowy** – krótki opis, lista „Liczba powtórzeń” i „Zaczynam”. Gdy jest zapisana nieskończona seria, zamiast tego pojawiają się „Kontynuuj serię (12 / 92)” (liczba napisanych lub pominiętych znaków) i „Zacznij od nowa” (kasuje zapis).
+- **Plan serii** (`planSeries` w `src/collection/plan.ts`) – kolejność to `N` rund, a każda runda to niezależne tasowanie (Fisher–Yates) wszystkich aktywnych klas, więc każdy znak występuje raz na rundę (92 × `N` znaków). Ten sam znak nie występuje dwa razy z rzędu także na styku rund.
+- **Ekran serii** – nagłówek „Przepisz znak”, romaji i alfabet, wzorzec, diagram kolejności kresek (domyślnie widoczny; przycisk „Ukryj kolejność kresek” / „Pokaż kolejność kresek”, `aria-pressed`, wybór obowiązuje także dla kolejnych znaków), pasek postępu i „Znak 12 / 92”, pole do pisania (tworzone od nowa dla każdego znaku) oraz przyciski „Wyślij”, „Pomiń” i „Przerwij”. „Wyślij” zapisuje próbkę (ten sam mechanizm i komunikaty błędów co w ćwiczeniu) i od razu przechodzi do następnego znaku; nie ma ekranu wyniku ani wywołania predykcji. „Pomiń” przechodzi dalej bez wysyłania, „Przerwij” wraca na ekran startowy.
+- **Zakończenie** – „Dziękujemy! Zapisano X znaków, pominięto Y.” i „Nowa seria”; zapis serii jest kasowany.
+- **Zapis postępu** – w `localStorage` pod kluczem `momo.collection.v1`: `{ version, plan, index, repetitions, savedCount, skippedCount, startedAt }` (kolejność znaków jako identyfikatory klas, pozycja następnego znaku, liczniki). Zapisywany po każdym kroku; uszkodzony zapis jest ignorowany, a gdy przeglądarka blokuje pamięć, postęp trwa tylko do zamknięcia karty. Postęp jest lokalny (nie przenosi się między urządzeniami).
+- **Próbki** – każda ma `mode: "collection"`, `reference_glyph_shown: true`, `stroke_order_shown` według przełącznika w chwili wysłania i `session_id` bieżącej karty; schemat 1.1.0, zob. [docs/kontrakt-danych.md](../docs/kontrakt-danych.md).
+
 ## Ekran wyniku
 
-Trasa `/result` (stan routera `{ sampleId, expectedClassId, mode, drawing }` z `WritingPage`). Bez tego stanu (np. odświeżenie strony) ekran pokazuje linki do obu trybów.
+Trasa `/result` (stan routera `{ sampleId, expectedClassId, mode, drawing }` z `WritingPage`; seria zbierania danych nie korzysta z tego ekranu). Bez tego stanu (np. odświeżenie strony) ekran pokazuje linki do obu trybów.
 
 Przebieg:
 
