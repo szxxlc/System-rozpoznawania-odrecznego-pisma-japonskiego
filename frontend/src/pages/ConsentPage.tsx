@@ -59,10 +59,12 @@ function RadioGroup<T extends string>({
 }
 
 // Only the writing routes are valid targets after consent (no open redirect via router state).
+// The query string of the requested page (e.g. ?powtorzenia=2) is kept, a hash is dropped.
 const writingRoutes = ['/write', '/collect']
 function useTarget() {
   const from = (useLocation().state as { from?: unknown } | null)?.from
-  return typeof from === 'string' && writingRoutes.includes(from) ? from : '/write'
+  const [, pathname, search = ''] = typeof from === 'string' ? (from.match(/^([^?#]*)(\?[^#]*)?/) ?? []) : []
+  return writingRoutes.includes(pathname) ? pathname + search : '/write'
 }
 
 // Router state `notice` explains why the writer landed here again (set when the server refused a withdrawn id).
