@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily MOMO database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# a run missed because the Pi was off happens right after boot
+Persistent=true
+
+[Install]
+WantedBy=timers.target

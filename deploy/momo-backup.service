@@ -1,0 +1,13 @@
+# Daily database backup, started by momo-backup.timer. Output: see backup.sh.
+# To change the destination (e.g. a USB drive), add an override:
+#   sudo systemctl edit momo-backup.service
+#   [Service]
+#   Environment=BACKUP_DIR=/mnt/momo-usb/backups
+
+[Unit]
+Description=MOMO database backup
+
+[Service]
+Type=oneshot
+User=momo
+ExecStart=/usr/bin/bash /home/momo/app/deploy/backup.sh
