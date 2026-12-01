@@ -105,7 +105,7 @@ Actions → **App Control** (gałąź `main`): `logs` (pole `lines`), `status`, 
 
 ## Prywatność logów (#62)
 
-Zgoda v3 (`docs/zgoda.md`) obiecuje, że nie przechowujemy adresów IP uczestników. Dlatego `momo.service` uruchamia uvicorna **bez** `--proxy-headers` i `--forwarded-allow-ips`: uvicorn nie czyta `X-Forwarded-For`, więc log dostępowy (`journalctl -u momo`, App Control → `logs`) pokazuje zawsze `127.0.0.1` (lokalny adres `cloudflared`; ruch wchodzi tylko przez tunel). Backend nigdy nie korzysta z adresu klienta. Test `backend/tests/test_deploy_config.py` pilnuje, żeby te flagi nie wróciły.
+Zgoda v3 (`docs/zgoda.md`) obiecuje, że nie przechowujemy adresów IP uczestników. Uvicorn domyślnie **ufa nagłówkom proxy** (`proxy_headers=True`, zaufany adres `127.0.0.1` lub zmienna `FORWARDED_ALLOW_IPS`), a `cloudflared` łączy się właśnie z `127.0.0.1` i przekazuje `X-Forwarded-For` – samo pominięcie `--proxy-headers` nie wystarcza i do logu trafia prawdziwy IP uczestnika. Dlatego `momo.service` uruchamia uvicorna z **`--no-proxy-headers`** (bez `--proxy-headers` i `--forwarded-allow-ips`): log dostępowy (`journalctl -u momo`, App Control → `logs`) pokazuje zawsze `127.0.0.1`. Backend nigdy nie korzysta z adresu klienta. Test `backend/tests/test_deploy_config.py` pilnuje flagi i uruchamia uvicorna z argumentami z jednostki, sprawdzając, że adres z `X-Forwarded-For` nie trafia do logu.
 
 ### Aktualizacja jednostki na Pi
 
@@ -133,7 +133,7 @@ sudo journalctl --rotate && sudo journalctl --vacuum-time=1s
 
 ### Weryfikacja
 
-Wejdź z telefonu (poza Wi-Fi domu) na publiczny adres, a potem Actions → **App Control** → `logs`: w nowych wpisach ma być wyłącznie `127.0.0.1`.
+Zanotuj czas restartu (`systemctl show momo -p ActiveEnterTimestamp`). Wejdź z telefonu (poza Wi-Fi domu) na publiczny adres, a potem Actions → **App Control** → `logs` (lub `journalctl -u momo --since "<czas restartu>"`): we wpisach **po restarcie** ma być wyłącznie `127.0.0.1`. Starsze wpisy mogą jeszcze zawierać prawdziwe IP (patrz czyszczenie powyżej).
 
 ## Kopie zapasowe
 
