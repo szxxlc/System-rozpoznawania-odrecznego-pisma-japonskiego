@@ -83,3 +83,43 @@ export async function postConsentWithdrawal(writerId: string): Promise<Withdrawa
   if (response.status === 422) return { ok: false, kind: 'invalid' }
   return { ok: false, kind: 'server' }
 }
+
+export type Inference = NonNullable<HandwritingSample['inference']>
+export type Feedback = NonNullable<HandwritingSample['feedback']>
+
+export type PostPredictResult =
+  | { ok: true; inference: Inference }
+  | { ok: false; kind: 'not_found' | 'failed' | 'network' | 'server' }
+
+/** Asks the server to recognise a stored sample; the answer is stored once, so repeating the call is safe. */
+export async function postPredict(sampleId: string): Promise<PostPredictResult> {
+  const response = await postJson(`/api/samples/${encodeURIComponent(sampleId)}/predict`, {})
+  if (!response) return { ok: false, kind: 'network' }
+  if (response.status === 200) return { ok: true, inference: await response.json() }
+  if (response.status === 404) return { ok: false, kind: 'not_found' }
+  if (response.status === 503) return { ok: false, kind: 'failed' }
+  return { ok: false, kind: 'server' }
+}
+
+export type PostFeedbackResult =
+  | { ok: true; feedback: Feedback }
+  | { ok: false; kind: 'no_prediction' | 'conflict' | 'not_found' | 'invalid' | 'network' | 'server' }
+
+/**
+ * Records the writer's final decision. Resending the same decision is safe (200);
+ * 'no_prediction' = predict first, 'conflict' = a different decision is already stored.
+ */
+export async function postFeedback(sampleId: string, userFinalMarkedCorrect: boolean): Promise<PostFeedbackResult> {
+  const response = await postJson(`/api/samples/${encodeURIComponent(sampleId)}/feedback`, {
+    user_final_marked_correct: userFinalMarkedCorrect,
+  })
+  if (!response) return { ok: false, kind: 'network' }
+  if (response.status === 200) return { ok: true, feedback: await response.json() }
+  if (response.status === 404) return { ok: false, kind: 'not_found' }
+  if (response.status === 422) return { ok: false, kind: 'invalid' }
+  if (response.status === 409) {
+    const detail = await response.json().then((b) => b?.detail, () => undefined)
+    return { ok: false, kind: detail === 'sample has no prediction yet' ? 'no_prediction' : 'conflict' }
+  }
+  return { ok: false, kind: 'server' }
+}
