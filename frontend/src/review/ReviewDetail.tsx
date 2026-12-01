@@ -5,7 +5,7 @@ import { classes } from '../classes'
 import { failureMessage, formatDate, kanaLabel, modeLabels, pointerLabels, statusLabels, yesNo } from './labels'
 import { decide, getSample, type ReviewDecision, type ReviewDetail as Detail } from './reviewApi'
 import { useReviewContext } from './reviewContext'
-import StrokeReplay from './StrokeReplay'
+import StrokeReplay from '../handwriting/StrokeReplay'
 
 const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
 

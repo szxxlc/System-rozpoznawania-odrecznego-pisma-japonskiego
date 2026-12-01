@@ -1,6 +1,6 @@
 # frontend
 
-Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków, ekran wyniku i panel recenzji. Zgoda i pole do pisania działają; wysyłka próbek i wynik pojawią się w kolejnych zadaniach.
+Aplikacja webowa **MOMO** (React + Vite + TypeScript): zgoda, pole do pisania znaków, ekran wyniku i panel recenzji. Zgoda, pole do pisania, wysyłka próbek i ekran wyniku działają.
 
 ## Wymagania
 
@@ -39,11 +39,11 @@ Zmienne środowiskowe (wzór w `.env.example`):
 - `src/router.tsx` – trasy: `/` (zgoda), `/write` (ćwiczenie), `/collect` (zbieranie danych), `/result` (wynik; trzy ostatnie za `RequireConsent`), `/review` i `/review/:sampleId` (panel recenzji, bez `RequireConsent`, bez linku w nawigacji), pozostałe → „Nie znaleziono strony”.
 - `src/consent.ts`, `src/writer.ts`, `src/device.ts` – zgoda, identyfikator autora i metadane urządzenia (zob. „Zgoda i identyfikator autora”).
 - `src/components/` – `Layout` (nagłówek, nawigacja, stopka), `ApiStatus` (stan połączenia z API), `ButtonLink`, `CharacterTemplate` i `StrokeOrder` (zob. „Wzorce znaków”).
-- `src/pages/` – ekrany: `ConsentPage`, `WritingPage` (oba tryby pisania), `ResultPage` (szkielet do #13), `NotFoundPage`.
+- `src/pages/` – ekrany: `ConsentPage`, `WritingPage` (oba tryby pisania), `ResultPage` (zob. „Ekran wyniku”), `NotFoundPage`.
 - `src/sample.ts`, `src/session.ts`, `src/draw.ts` – składanie próbki, identyfikator sesji i losowanie znaku (zob. „Tryby pisania i wysyłanie próbek”).
-- `src/api.ts` – klient API (`apiFetch`, `getHealth`, `postSample`).
+- `src/api.ts` – klient API (`apiFetch`, `getHealth`, `postSample`, `postPredict`, `postFeedback` i funkcje zgody).
 - `src/review/` – panel recenzji (zob. „Panel recenzji”).
-- `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek), `renderStrokes.ts` (czyste rysowanie kresek, współdzielone z odtwarzaniem w panelu) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika); zob. „Pole do pisania”.
+- `src/handwriting/` – pole do pisania: `strokeRecorder.ts` (czysta logika zapisu kresek), `renderStrokes.ts` (czyste rysowanie kresek), `StrokeReplay.tsx` (podgląd i odtwarzanie zapisu, używany w panelu recenzji i na ekranie wyniku) i `HandwritingCanvas.tsx` (zdarzenia wskaźnika); zob. „Pole do pisania”.
 - `src/types/sample.ts` – typy próbki wygenerowane ze schematu (`npm run gen:types`).
 - `src/classes.ts` – zestaw klas wczytywany bezpośrednio z `shared/classes.json` (alias `@shared`), bez kopii danych; pomocnicze `classById`, `strokeOrderFile`, `strokeOrderUrl`.
 
@@ -123,7 +123,7 @@ Jeden komponent `WritingPage` obsługuje oba tryby; tryb wybiera trasa. Znak jes
 | `/write` | ćwiczenie | nazwa znaku (romaji) i alfabet; bez wzorca i kolejności kresek – pisanie z pamięci | `mode: "exercise"`, `reference_glyph_shown: false` |
 | `/collect` | zbieranie danych | romaji, alfabet, wzorzec znaku obok pola oraz przełącznik „Pokaż kolejność kresek” | `mode: "collection"`, `reference_glyph_shown: true` |
 
-Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Bez zgody przekierowuje on na ekran zgody, po której aplikacja wraca do żądanego trybu (`/collect`); dozwolone cele powrotu to tylko `/write` i `/collect`, każdy inny trafia na `/write`. Po udanym zapisie (201 lub 200) aplikacja przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; ekran wyniku jest na razie szkieletem („Próbka zapisana” i „Następny znak” wracający do tego samego trybu), a predykcja i informacja zwrotna dojdą w #13.
+Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Bez zgody przekierowuje on na ekran zgody, po której aplikacja wraca do żądanego trybu (`/collect`); dozwolone cele powrotu to tylko `/write` i `/collect`, każdy inny trafia na `/write`. Po udanym zapisie (201 lub 200) aplikacja przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; dalszy ciąg opisuje „Ekran wyniku”.
 
 **Składanie próbki** (`buildSample` w `src/sample.ts`, czysta funkcja):
 
@@ -148,3 +148,28 @@ Link do udostępnienia osobom zbierającym dane: `<adres aplikacji>/collect`. Be
 | 413 | „Zapis jest za duży – wyczyść pole i napisz znak ponownie.” |
 | 422 | „Próbka ma niepoprawny format.” (szczegóły w `console.error`) |
 | 409, 5xx | „Coś poszło nie tak po stronie serwera – spróbuj ponownie.” |
+
+## Ekran wyniku
+
+Trasa `/result` (stan routera `{ sampleId, expectedClassId, mode, drawing }` z `WritingPage`). Bez tego stanu (np. odświeżenie strony) ekran pokazuje linki do obu trybów.
+
+Przebieg:
+
+1. Po wejściu aplikacja wywołuje `POST /api/samples/{id}/predict` i pokazuje „Rozpoznawanie znaku…”. Serwer zapisuje wynik raz, więc powtórne wywołanie (np. podwójny efekt w React StrictMode) jest bezpieczne.
+2. Wynik: po lewej „Wzorzec” (`CharacterTemplate`), po prawej „Twój zapis” (`StrokeReplay` z przyciskiem „Odtwórz”); na wąskim ekranie jedno pod drugim. Pod spodem „Znak do napisania”, „Rozpoznany znak” i werdykt AI: „✓ Poprawnie” (rozpoznany znak = zadany) albo „✗ Niepoprawnie”. Nie pokazujemy wyniku procentowego ani listy `top_k`.
+3. Użytkownik decyduje: „Akceptuję wynik” albo przycisk zmiany oceny („Zmieniam na poprawnie – napisałem dobrze” po werdykcie „Niepoprawnie”, „Zmieniam na niepoprawnie” po „Poprawnie”). Decyzja idzie do `POST /api/samples/{id}/feedback` (`user_final_marked_correct`); w trakcie wysyłania przyciski są wyłączone („Zapisywanie…”).
+4. Po zapisaniu pojawia się „Zaliczone” albo „Niezaliczone” (fokus przechodzi na to potwierdzenie) i link „Następny znak” do tego samego trybu (`/write` lub `/collect`). Przed decyzją linku nie ma; wyjątek to błąd rozpoznawania.
+
+**Semantyka decyzji.** `ai_marked_correct` wylicza serwer (`predicted_class_id == expected_class_id`); klient nigdy go nie wysyła. `user_final_marked_correct` to samoocena piszącego, a nie prawda o próbce – o tym, co faktycznie napisano, rozstrzyga recenzent w panelu ([kontrakt danych](../docs/kontrakt-danych.md)). Ponowne wysłanie tej samej decyzji jest bezpieczne (200).
+
+**Wersja testowa.** Gdy `model_version` to `mock`, ekran pokazuje uwagę (`role="note"`): „To wersja testowa – wynik nie pochodzi jeszcze z prawdziwego modelu rozpoznawania pisma.”
+
+**Błędy:**
+
+| Sytuacja | Zachowanie |
+|---|---|
+| rozpoznawanie: brak połączenia, 503, 5xx | „Nie udało się rozpoznać znaku.” (`role="alert"`), „Spróbuj ponownie” oraz „Następny znak” |
+| rozpoznawanie: 404 | „Nie znaleziono zapisanej próbki.” i „Następny znak” |
+| zapis oceny: brak połączenia, 5xx, 404, 422 | „Nie udało się zapisać oceny – sprawdź połączenie i spróbuj ponownie.”; ten sam przycisk ponawia tę samą decyzję |
+| zapis oceny: 409 „sample has no prediction yet” | ponowne rozpoznawanie |
+| zapis oceny: 409 „feedback already recorded with a different decision” | „Ocena tej próbki została już zapisana.” i „Następny znak” |

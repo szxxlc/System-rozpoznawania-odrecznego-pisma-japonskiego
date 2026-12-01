@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { API_BASE, getHealth, postConsent, postConsentWithdrawal, postSample } from './api'
+import { API_BASE, getHealth, postConsent, postConsentWithdrawal, postFeedback, postPredict, postSample } from './api'
 import type { HandwritingSample } from './types/sample'
 import type { Writer } from './writer'
 
@@ -144,5 +144,63 @@ describe('postConsentWithdrawal', () => {
   it('maps a network error', async () => {
     mockFetch(() => Promise.reject(new TypeError('network')))
     expect(await postConsentWithdrawal('w1')).toEqual({ ok: false, kind: 'network' })
+  })
+})
+
+describe('postPredict', () => {
+  const reply = (status: number, body: unknown = {}) =>
+    mockFetch(() => Promise.resolve({ status, json: () => Promise.resolve(body) }))
+  const inference = { model_version: 'mock', predicted_class_id: 1, predicted_character: 'い', created_at: 'now' }
+
+  it('posts to the predict endpoint and returns the inference on 200', async () => {
+    const fetchMock = reply(200, inference)
+    expect(await postPredict('abc')).toEqual({ ok: true, inference })
+    expect(fetchMock.mock.calls[0]).toEqual(['/api/samples/abc/predict', expect.objectContaining({ method: 'POST' })])
+  })
+
+  it.each([
+    [404, 'not_found'],
+    [503, 'failed'],
+    [500, 'server'],
+  ])('maps %i to %s', async (status, kind) => {
+    reply(status)
+    expect(await postPredict('abc')).toEqual({ ok: false, kind })
+  })
+
+  it('maps a network error', async () => {
+    mockFetch(() => Promise.reject(new TypeError('network')))
+    expect(await postPredict('abc')).toEqual({ ok: false, kind: 'network' })
+  })
+})
+
+describe('postFeedback', () => {
+  const reply = (status: number, body: unknown = {}) =>
+    mockFetch(() => Promise.resolve({ status, json: () => Promise.resolve(body) }))
+
+  it('posts the decision and returns the feedback on 200', async () => {
+    const feedback = { ai_marked_correct: false, user_final_marked_correct: true, created_at: 'now' }
+    const fetchMock = reply(200, feedback)
+    expect(await postFeedback('abc', true)).toEqual({ ok: true, feedback })
+    expect(fetchMock).toHaveBeenCalledWith('/api/samples/abc/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_final_marked_correct: true }),
+    })
+  })
+
+  it.each([
+    [404, {}, 'not_found'],
+    [422, {}, 'invalid'],
+    [409, { detail: 'sample has no prediction yet' }, 'no_prediction'],
+    [409, { detail: 'feedback already recorded with a different decision' }, 'conflict'],
+    [500, {}, 'server'],
+  ])('maps %i %j to %s', async (status, body, kind) => {
+    reply(status, body)
+    expect(await postFeedback('abc', true)).toEqual({ ok: false, kind })
+  })
+
+  it('maps a network error', async () => {
+    mockFetch(() => Promise.reject(new TypeError('network')))
+    expect(await postFeedback('abc', true)).toEqual({ ok: false, kind: 'network' })
   })
 })

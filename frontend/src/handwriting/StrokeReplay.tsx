@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { renderStrokes } from '../handwriting/renderStrokes'
+import { renderStrokes } from './renderStrokes'
+import type { Stroke } from './strokeRecorder'
 import type { HandwritingSample } from '../types/sample'
 
 const DISPLAY_SIZE = 320
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-type Props = { strokes: HandwritingSample['strokes']; canvas: HandwritingSample['canvas'] }
+type Props = { strokes: Stroke[]; canvas: HandwritingSample['canvas'] }
 
 /** Read-only view of a recorded sample; "Odtwórz" replays the strokes in their real timing. */
 export default function StrokeReplay({ strokes, canvas }: Props) {
