@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_split_csv)] = []
     max_body_bytes: int = Field(default=1_048_576, gt=0)
     predictor: str = "mock"
+    # Built frontend (Vite dist/) served by the API itself; unset = API only.
+    frontend_dist: Path | None = None
     # Reviewer name -> secret token; empty disables the review panel API.
     reviewer_tokens: Annotated[
         dict[str, str], NoDecode, BeforeValidator(_parse_reviewer_tokens)

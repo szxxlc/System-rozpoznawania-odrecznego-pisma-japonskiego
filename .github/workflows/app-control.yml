@@ -1,0 +1,63 @@
+name: App Control
+
+# Check or control the app on the Raspberry Pi from the Actions tab (run it on the main branch).
+#   logs    - last N lines of the app's log
+#   status  - whether the app is running and which commit it runs
+#   stop    - turn the app off (it comes back with start, the next deploy, or a Pi reboot)
+#   start   - turn it back on
+#   restart - restart it
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [logs, status, stop, start, restart]
+        default: logs
+      lines:
+        description: Number of log lines (for logs)
+        type: string
+        default: "200"
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  DEPLOY_USER: momo
+  DEPLOY_PORT: "2025"
+
+jobs:
+  control:
+    name: ${{ inputs.action }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Run ${{ inputs.action }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          ACTION: ${{ inputs.action }}
+          LINES: ${{ inputs.lines }}
+        run: |
+          case "$LINES" in
+            ''|*[!0-9]*) echo "::error::lines must be a number."; exit 1 ;;
+          esac
+          case "$ACTION" in
+            logs)    remote="journalctl -u momo -n $LINES --no-pager" ;;
+            status)  remote='echo "Version: $(cat ~/app/REVISION 2>/dev/null || echo unknown)"; systemctl status momo --no-pager; true' ;;
+            stop|start|restart)
+                     remote="sudo /usr/bin/systemctl $ACTION momo; rc=\$?; systemctl status momo --no-pager; exit \$rc" ;;
+            *)       echo "::error::Unknown action $ACTION."; exit 1 ;;
+          esac
+          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "$remote"

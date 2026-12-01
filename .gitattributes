@@ -9,3 +9,8 @@
 *.ttf binary
 *.otf binary
 *.woff2 binary
+
+# Deployment files run on Linux: never CRLF
+*.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf

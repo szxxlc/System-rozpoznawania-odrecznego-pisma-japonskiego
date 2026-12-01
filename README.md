@@ -21,11 +21,16 @@ Projekt realizowany w ramach kursu **Algorytmy sztucznej inteligencji w Przemyś
 | [`backend/`](backend/) | API FastAPI – zapis próbek, predykcja, ocena użytkownika |
 | [`ml/`](ml/) | preprocessing, rasteryzacja, trening i ewaluacja modeli (TensorFlow/Keras) |
 | [`shared/`](shared/) | wspólne kontrakty: zestaw klas i schemat próbki |
-| [`docs/`](docs/) | raporty, dokumentacja danych, treść zgody |
+| [`docs/`](docs/) | raporty, dokumentacja danych, treść zgody, wdrożenie |
+| [`deploy/`](deploy/) | usługi systemd, skrypty Pi i kopii zapasowych |
 
 ## Uruchomienie
 
 Backend: [backend/README.md](backend/README.md). Frontend: [frontend/README.md](frontend/README.md).
+
+## Wdrożenie
+
+Produkcja (Raspberry Pi, systemd, Cloudflare Tunnel, GitHub Actions, kopie zapasowe): [docs/wdrozenie.md](docs/wdrozenie.md).
 
 ## Dane
 
