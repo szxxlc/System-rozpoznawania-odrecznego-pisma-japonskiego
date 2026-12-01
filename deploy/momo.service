@@ -4,8 +4,9 @@
 #   journalctl -u momo -f           # live logs
 #
 # Listens on 127.0.0.1 only: the Cloudflare Tunnel (same host) is the public entry point.
-# No --proxy-headers on purpose: the access log must show 127.0.0.1 (the tunnel), never the
-# participant's real IP from X-Forwarded-For (consent v3, #62).
+# --no-proxy-headers is required: uvicorn trusts proxy headers by default (from 127.0.0.1, which
+# is exactly where cloudflared connects from), so without it the access log would show the
+# participant's real IP from X-Forwarded-For instead of 127.0.0.1 (consent v3, #62).
 # Settings come from backend/.env (WorkingDirectory is backend/, see prod.env.example).
 
 [Unit]
@@ -17,7 +18,7 @@ Wants=network-online.target
 User=momo
 WorkingDirectory=/home/momo/app/backend
 ExecStart=/home/momo/app/backend/.venv/bin/uvicorn kana_backend.main:create_app --factory \
-    --host 127.0.0.1 --port 8100
+    --host 127.0.0.1 --port 8100 --no-proxy-headers
 Restart=always
 RestartSec=10
 NoNewPrivileges=true
