@@ -21,7 +21,7 @@ Jedna próbka = jeden napisany znak z **pełną trajektorią online**.
 | Część | Kto ustawia | Zawartość |
 |---|---|---|
 | identyfikatory i wersje | frontend | `sample_id` (UUID tworzony przez klienta – ponowne wysłanie nie tworzy duplikatu), `session_id` (jedna karta przeglądarki), pseudonimowy `writer_id`, `created_at` (UTC), `app_version` (wersja frontendu z `package.json`), `class_set_version`, `consent_version` |
-| `task` | frontend | `expected_class_id`, `expected_character`, `mode` (`exercise` – z pamięci, `collection` – zbieranie danych), `reference_glyph_shown` (czy był widoczny wzorzec), `stroke_order_shown` (czy był widoczny diagram kolejności kresek KanjiVG; wymagane od schematu 1.1.0) |
+| `task` | frontend | `expected_class_id`, `expected_character`, `mode` (`exercise` – z pamięci, `collection` – zbieranie danych), `reference_glyph_shown` (czy był widoczny wzorzec), `stroke_order_shown` (czy diagram kolejności kresek KanjiVG był widoczny w którymkolwiek momencie pisania danej próbki, także jeśli autor ukrył go przed wysłaniem; wymagane od schematu 1.1.0) |
 | `device`, `canvas` | frontend | `pointer_type` (`mouse` / `pen` / `touch`), rozmiar pola w px CSS, `device_pixel_ratio` |
 | `strokes` | frontend | kreski w kolejności pisania; punkt = `x`, `y` (surowe px CSS względem lewego górnego rogu pola), `t` (ms od pierwszego dotknięcia), `p` (nacisk 0–1 lub `null`) |
 | `clear_count`, `writer_info` | frontend | ile razy wyczyszczono pole; opcjonalnie ręka pisząca i poziom japońskiego |

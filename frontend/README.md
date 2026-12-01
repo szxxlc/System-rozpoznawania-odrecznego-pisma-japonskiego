@@ -123,7 +123,7 @@ Dwa tryby mają osobne ekrany:
 | Trasa | Tryb | Co widzi użytkownik | Zapisane w `task` |
 |---|---|---|---|
 | `/write` (`WritingPage`) | ćwiczenie | nazwa znaku (romaji) i alfabet; bez wzorca i kolejności kresek – pisanie z pamięci; po wysłaniu ekran wyniku | `mode: "exercise"`, `reference_glyph_shown: false`, `stroke_order_shown: false` |
-| `/collect` (`CollectionPage`) | zbieranie danych | seria wszystkich znaków (zob. „Seria zbierania danych”): romaji, alfabet, wzorzec znaku obok pola i diagram kolejności kresek z przełącznikiem; bez ekranu wyniku i bez predykcji | `mode: "collection"`, `reference_glyph_shown: true`, `stroke_order_shown` zgodnie z przełącznikiem |
+| `/collect` (`CollectionPage`) | zbieranie danych | seria wszystkich znaków (zob. „Seria zbierania danych”): romaji, alfabet, wzorzec znaku obok pola i diagram kolejności kresek z przełącznikiem; bez ekranu wyniku i bez predykcji | `mode: "collection"`, `reference_glyph_shown: true`, `stroke_order_shown`: czy diagram był widoczny w którymkolwiek momencie pisania znaku |
 
 W ćwiczeniu znak jest losowany równomiernie spośród aktywnych klas, nigdy ten sam dwa razy z rzędu; „Pomiń znak” losuje inny znak bez wysyłania. Po udanym zapisie (201 lub 200) ćwiczenie przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; dalszy ciąg opisuje „Ekran wyniku”.
 
@@ -139,7 +139,7 @@ Bez zgody oba adresy przekierowują na ekran zgody, po której aplikacja wraca d
 | `writer_id`, `consent_version`, `writer_info` | zapis uczestnika (`src/writer.ts`) |
 | `app_version` | wersja z `package.json` wstrzyknięta przez Vite (`__APP_VERSION__`) |
 | `class_set_version`, `task.expected_*` | `shared/classes.json` |
-| `task.stroke_order_shown` | czy diagram kolejności kresek był widoczny w chwili wysłania (ćwiczenie: zawsze `false`; seria: stan przełącznika) |
+| `task.stroke_order_shown` | czy diagram kolejności kresek był widoczny w którymkolwiek momencie pisania znaku (ćwiczenie: zawsze `false`; seria: `true`, jeśli diagram był widoczny choćby chwilę przy danym znaku) |
 | `device` | `pointer_type` z pola do pisania + `deviceInfo()` |
 | `canvas`, `strokes`, `clear_count` | `HandwritingCanvas` |
 
@@ -160,10 +160,10 @@ Trasa `/collect` prowadzi osobę przez wszystkie 92 znaki w losowej kolejności.
 
 - **Ekran startowy** – krótki opis, lista „Liczba powtórzeń” i „Zaczynam”. Gdy jest zapisana nieskończona seria, zamiast tego pojawiają się „Kontynuuj serię (12 / 92)” (liczba napisanych lub pominiętych znaków) i „Zacznij od nowa” (kasuje zapis).
 - **Plan serii** (`planSeries` w `src/collection/plan.ts`) – kolejność to `N` rund, a każda runda to niezależne tasowanie (Fisher–Yates) wszystkich aktywnych klas, więc każdy znak występuje raz na rundę (92 × `N` znaków). Ten sam znak nie występuje dwa razy z rzędu także na styku rund.
-- **Ekran serii** – nagłówek „Przepisz znak”, romaji i alfabet, wzorzec, diagram kolejności kresek (domyślnie widoczny; przycisk „Ukryj kolejność kresek” / „Pokaż kolejność kresek”, `aria-pressed`, wybór obowiązuje także dla kolejnych znaków), pasek postępu i „Znak 12 / 92”, pole do pisania (tworzone od nowa dla każdego znaku) oraz przyciski „Wyślij”, „Pomiń” i „Przerwij”. „Wyślij” zapisuje próbkę (ten sam mechanizm i komunikaty błędów co w ćwiczeniu) i od razu przechodzi do następnego znaku; nie ma ekranu wyniku ani wywołania predykcji. „Pomiń” przechodzi dalej bez wysyłania, „Przerwij” wraca na ekran startowy.
+- **Ekran serii** – nagłówek „Przepisz znak”, romaji i alfabet, wzorzec, diagram kolejności kresek (domyślnie widoczny; przycisk „Ukryj kolejność kresek” / „Pokaż kolejność kresek”, `aria-pressed`, wybór obowiązuje także dla kolejnych znaków; próbka zapisuje, czy diagram był widoczny w którymkolwiek momencie pisania znaku), pasek postępu i „Znak 12 / 92”, pole do pisania (tworzone od nowa dla każdego znaku) oraz przyciski „Wyślij”, „Pomiń” i „Przerwij”. „Wyślij” zapisuje próbkę (ten sam mechanizm i komunikaty błędów co w ćwiczeniu) i od razu przechodzi do następnego znaku; nie ma ekranu wyniku ani wywołania predykcji. „Pomiń” przechodzi dalej bez wysyłania, „Przerwij” wraca na ekran startowy.
 - **Zakończenie** – „Dziękujemy! Zapisano X znaków, pominięto Y.” i „Nowa seria”; zapis serii jest kasowany.
 - **Zapis postępu** – w `localStorage` pod kluczem `momo.collection.v1`: `{ version, plan, index, repetitions, savedCount, skippedCount, startedAt }` (kolejność znaków jako identyfikatory klas, pozycja następnego znaku, liczniki). Zapisywany po każdym kroku; uszkodzony zapis jest ignorowany, a gdy przeglądarka blokuje pamięć, postęp trwa tylko do zamknięcia karty. Postęp jest lokalny (nie przenosi się między urządzeniami).
-- **Próbki** – każda ma `mode: "collection"`, `reference_glyph_shown: true`, `stroke_order_shown` według przełącznika w chwili wysłania i `session_id` bieżącej karty; schemat 1.1.0, zob. [docs/kontrakt-danych.md](../docs/kontrakt-danych.md).
+- **Próbki** – każda ma `mode: "collection"`, `reference_glyph_shown: true`, `stroke_order_shown` równe `true`, jeśli diagram był widoczny w którymkolwiek momencie pisania danego znaku (także gdy został ukryty przed wysłaniem; „Wyczyść” tego nie zeruje, następny znak liczy się od nowa), i `session_id` bieżącej karty; schemat 1.1.0, zob. [docs/kontrakt-danych.md](../docs/kontrakt-danych.md).
 
 ## Ekran wyniku
 
