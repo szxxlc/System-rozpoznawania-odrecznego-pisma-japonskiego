@@ -32,6 +32,10 @@ Backend: [backend/README.md](backend/README.md). Frontend: [frontend/README.md](
 
 Produkcja (Raspberry Pi, systemd, Cloudflare Tunnel, GitHub Actions, kopie zapasowe): [docs/wdrozenie.md](docs/wdrozenie.md).
 
+## Materiał do raportu KM III
+
+Zrzuty ekranu aplikacji oraz opis przepływu i architektury: [docs/km3/README.md](docs/km3/README.md).
+
 ## Dane
 
 Repozytorium jest publiczne. **Dane od osób piszących nigdy nie trafiają do gita** – są przechowywane poza repozytorium i wykluczone w `.gitignore`.
