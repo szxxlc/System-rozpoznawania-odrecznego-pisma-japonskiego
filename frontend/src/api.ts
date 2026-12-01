@@ -1,4 +1,5 @@
 import type { HandwritingSample } from './types/sample'
+import type { Writer } from './writer'
 
 export const API_BASE: string = import.meta.env.VITE_API_URL ?? ''
 
@@ -17,33 +18,68 @@ export async function getHealth(): Promise<boolean> {
   }
 }
 
+/** POSTs a JSON body; null means the request never got an answer (network error). */
+async function postJson(path: string, body: unknown): Promise<Response | null> {
+  try {
+    return await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    return null
+  }
+}
+
 export type PostSampleResult =
   | { ok: true; sampleId: string; created: boolean }
-  | { ok: false; kind: 'network' | 'too_large' | 'invalid' | 'conflict' | 'server'; detail?: unknown }
+  | { ok: false; kind: 'network' | 'too_large' | 'invalid' | 'conflict' | 'no_consent' | 'server'; detail?: unknown }
 
 /**
  * Sends a sample. Resending an identical body is safe (200 instead of 201), so callers retry
  * with the same body after a failure; a different body under the same sample_id gives 'conflict'.
  */
 export async function postSample(sample: HandwritingSample): Promise<PostSampleResult> {
-  let response: Response
-  try {
-    response = await apiFetch('/api/samples', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sample),
-    })
-  } catch {
-    return { ok: false, kind: 'network' }
-  }
+  const response = await postJson('/api/samples', sample)
+  if (!response) return { ok: false, kind: 'network' }
   if (response.status === 201 || response.status === 200) {
     return { ok: true, sampleId: sample.sample_id, created: response.status === 201 }
   }
   if (response.status === 413) return { ok: false, kind: 'too_large' }
+  if (response.status === 403) return { ok: false, kind: 'no_consent' }
   if (response.status === 409) return { ok: false, kind: 'conflict' }
   if (response.status === 422) {
     const detail = await response.json().then((b) => b?.detail, () => undefined)
     return { ok: false, kind: 'invalid', detail }
   }
+  return { ok: false, kind: 'server' }
+}
+
+export type PostConsentResult =
+  | { ok: true }
+  | { ok: false; kind: 'network' | 'invalid' | 'conflict' | 'server' }
+
+/** Records the writer's consent on the server (201, or 200 when it is already there); 'conflict' = withdrawn. */
+export async function postConsent(writer: Writer): Promise<PostConsentResult> {
+  const response = await postJson('/api/consents', {
+    writer_id: writer.writer_id,
+    consent_version: writer.consent_version,
+    accepted_at: writer.accepted_at,
+  })
+  if (!response) return { ok: false, kind: 'network' }
+  if (response.status === 201 || response.status === 200) return { ok: true }
+  if (response.status === 409) return { ok: false, kind: 'conflict' }
+  if (response.status === 422) return { ok: false, kind: 'invalid' }
+  return { ok: false, kind: 'server' }
+}
+
+export type WithdrawalResult = { ok: true } | { ok: false; kind: 'network' | 'invalid' | 'server' }
+
+/** Withdraws every consent of the writer on the server; repeating it is harmless. */
+export async function postConsentWithdrawal(writerId: string): Promise<WithdrawalResult> {
+  const response = await postJson('/api/consents/withdraw', { writer_id: writerId })
+  if (!response) return { ok: false, kind: 'network' }
+  if (response.status === 200) return { ok: true }
+  if (response.status === 422) return { ok: false, kind: 'invalid' }
   return { ok: false, kind: 'server' }
 }

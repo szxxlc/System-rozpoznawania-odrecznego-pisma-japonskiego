@@ -14,6 +14,7 @@ from kana_ml.inference import Predictor, load_predictor
 
 from kana_backend.body_limit import BodyLimitMiddleware
 from kana_backend.config import Settings
+from kana_backend.consents import router as consents_router
 from kana_backend.db import create_db_engine, create_session_factory, run_migrations
 from kana_backend.review import router as review_router
 from kana_backend.samples import router as samples_router
@@ -56,5 +57,6 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
         return {"status": "ok"}
 
     app.include_router(samples_router)
+    app.include_router(consents_router)
     app.include_router(review_router)
     return app

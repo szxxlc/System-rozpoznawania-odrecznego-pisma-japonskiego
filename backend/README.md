@@ -61,9 +61,18 @@ Dokumentacja interaktywna (Swagger): <http://localhost:8000/docs>.
 | Endpoint | Opis | Kody odpowiedzi |
 |---|---|---|
 | `GET /api/health` | sprawdzenie, czy serwer działa | 200 |
-| `POST /api/samples` | zapis próbki (JSON zgodny z [`sample.schema.json`](../shared/sample.schema.json)) | 201 zapisano, 200 ta sama próbka wysłana ponownie, 409 to samo `sample_id` z inną treścią, 413 za duże żądanie, 422 błędna próbka |
+| `POST /api/samples` | zapis próbki (JSON zgodny z [`sample.schema.json`](../shared/sample.schema.json)) | 201 zapisano, 200 ta sama próbka wysłana ponownie, 403 brak zapisanej zgody autora, 409 to samo `sample_id` z inną treścią, 413 za duże żądanie, 422 błędna próbka |
+| `POST /api/consents` | zapis zgody `{"writer_id", "consent_version", "accepted_at"}` (`writer_id` jak w schemacie próbki, `accepted_at` to czas klienta ze strefą – zapisywany tak, jak przyszedł); zwraca `{writer_id, consent_version, accepted_at, received_at, withdrawn_at}` | 201 zapisano, 200 ta sama zgoda wysłana ponownie (zwraca zapisany rekord; liczy się pierwszy zapis), 409 zgoda tego `writer_id` została wycofana, 422 błędne ciało |
+| `POST /api/consents/withdraw` | wycofanie zgody `{"writer_id"}`: ustawia `withdrawn_at` (czas serwera) we wszystkich jeszcze aktywnych zgodach tego autora; zwraca `{writer_id, withdrawn}` (liczba zmienionych rekordów) | 200 (także dla nieznanego `writer_id` i przy ponowieniu: `withdrawn` = 0), 422 błędne ciało |
 | `POST /api/samples/{sample_id}/predict` | predykcja dla zapisanej próbki; zwraca sekcję `inference` | 200 predykcja (nowa lub zapisana wcześniej), 404 brak próbki, 503 błąd predyktora (próbka zostaje, można ponowić) |
 | `POST /api/samples/{sample_id}/feedback` | ocena użytkownika `{"user_final_marked_correct": true\|false}`; zwraca sekcję `feedback` | 200 zapisano lub ta sama decyzja ponownie, 404 brak próbki, 409 brak predykcji albo inna decyzja niż zapisana, 422 błędne ciało żądania |
+
+### Zgody (dowód zgody RODO)
+
+- Tabela `consents` ma jeden wiersz na parę (`writer_id`, `consent_version`): serwer zapisuje własny czas przyjęcia (`received_at`) i czas wycofania (`withdrawn_at`). Wiersze nie są nigdy usuwane ani nadpisywane poza ustawieniem `withdrawn_at`.
+- Endpointy zgód **nie wymagają uwierzytelnienia** – `writer_id` to losowy identyfikator uczestnika (UUID), a nieznany identyfikator dostaje taką samą odpowiedź jak znany, więc endpoint niczego o uczestnikach nie zdradza.
+- **Próbka wymaga zgody.** Przed zapisem **nowej** próbki serwer sprawdza (po walidacji, przed zapisem), czy istnieje niewycofana zgoda tego `writer_id` na wersję z `consent_version` próbki; w przeciwnym razie odpowiada 403 `{"detail": "consent not recorded"}`. Zgoda na inną wersję tekstu nie obejmuje próbki z nową wersją. Ponowne wysłanie próbki już zapisanej (identycznej) nadal zwraca 200, także po późniejszym wycofaniu zgody – serwer niczego wtedy nie dopisuje.
+- **Wycofanie jest ostateczne** dla danego `writer_id`: ponowne przyjęcie zgody tego identyfikatora kończy się 409 `{"detail": "consent was withdrawn for this writer"}`. Aplikacja po wycofaniu zapomina identyfikator i przy kolejnej zgodzie tworzy nowy. Wycofanie nie usuwa próbek (usunięcie na prośbę uczestnika – [kontrakt danych](../docs/kontrakt-danych.md)).
 
 ### Panel weryfikacji
 
@@ -93,6 +102,7 @@ Schemat bazy zarządzany jest przez [Alembic](https://alembic.sqlalchemy.org) (`
 |---|---|
 | `0001` | stan bazowy: tabela `samples` (z `inference` i `feedback`) |
 | `0002` | kolumna `samples.review` i tabela `review_events` |
+| `0003` | tabela `consents` (zapis zgód i ich wycofań po stronie serwera); uruchamia się sama przy starcie, istniejące próbki zostają, nie trzeba usuwać bazy |
 
 Nowa migracja po zmianie modeli w `db.py` (z katalogu `backend/`, z ustawionym `KANA_DATA_DIR`):
 

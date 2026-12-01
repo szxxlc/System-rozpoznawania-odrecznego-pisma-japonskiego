@@ -1,8 +1,11 @@
 import json
 import sqlite3
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
+from conftest import load_example, record_consent
 from fastapi.testclient import TestClient
 from kana_ml.class_set import load_class_set
 from kana_ml.inference import Prediction
@@ -46,8 +49,12 @@ class InvalidPredictor(StubPredictor):
         return Prediction(**{**prediction.__dict__, "predicted_character": "?"})
 
 
-def make_client(settings, predictor) -> TestClient:
-    return TestClient(create_app(settings, predictor=predictor))
+@contextmanager
+def make_client(settings, predictor) -> Iterator[TestClient]:
+    """Client of an app with the given predictor; the example writer has consented."""
+    with TestClient(create_app(settings, predictor=predictor)) as client:
+        record_consent(client, load_example("submission.json"))
+        yield client
 
 
 @pytest.fixture
@@ -115,6 +122,7 @@ def test_predict_twice_returns_same_inference_and_calls_model_once(
 
 def test_default_mock_predictor_from_settings(settings, a_sample):
     with TestClient(create_app(settings)) as client:
+        record_consent(client, a_sample)
         client.post("/api/samples", json=a_sample)
         response = predict(client, a_sample["sample_id"])
 

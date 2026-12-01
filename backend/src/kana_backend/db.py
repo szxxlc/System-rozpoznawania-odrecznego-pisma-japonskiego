@@ -1,4 +1,4 @@
-"""SQLite storage: one row per submitted sample, full document kept as JSON."""
+"""SQLite storage: one row per submitted sample (full document kept as JSON) and per consent."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -6,12 +6,26 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import JSON, DateTime, Engine, ForeignKey, create_engine, event, inspect
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Engine,
+    ForeignKey,
+    UniqueConstraint,
+    create_engine,
+    event,
+    inspect,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def iso_utc(moment: datetime) -> str:
+    """SQLite returns naive datetimes; everything is stored in UTC."""
+    return moment.replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")
 
 
 class Base(DeclarativeBase):
@@ -47,6 +61,22 @@ class ReviewEvent(Base):
     reviewer: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     review: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class Consent(Base):
+    """Proof of consent: one row per writer and version, changed only by withdrawal."""
+
+    __tablename__ = "consents"
+    __table_args__ = (
+        UniqueConstraint("writer_id", "consent_version", name="uq_consents_writer_version"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    writer_id: Mapped[str] = mapped_column(index=True)
+    consent_version: Mapped[str]
+    accepted_at: Mapped[str]  # client time, exactly as sent
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
 def create_db_engine(db_path: Path) -> Engine:

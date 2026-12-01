@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from sample_validation import load_class_set, validate_sample
 from sqlalchemy import and_, func, not_, or_, select
 
-from kana_backend.db import ReviewEvent, Sample
+from kana_backend.db import ReviewEvent, Sample, iso_utc
 
 router = APIRouter(prefix="/api/review")
 
@@ -43,11 +43,6 @@ def current_reviewer(
 Reviewer = Annotated[str, Depends(current_reviewer)]
 
 
-def _iso(moment: datetime) -> str:
-    """SQLite returns naive datetimes; everything is stored in UTC."""
-    return moment.replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")
-
-
 def _character(class_id: int) -> str | None:
     return next((c["character"] for c in load_class_set()["classes"] if c["id"] == class_id), None)
 
@@ -66,7 +61,7 @@ def _list_item(row: Any) -> dict[str, Any]:
     inference, feedback, review = row.inference, row.feedback, row.review or {}
     return {
         "sample_id": row.sample_id,
-        "received_at": _iso(row.received_at),
+        "received_at": iso_utc(row.received_at),
         "expected_class_id": row.expected_class_id,
         "expected_character": _character(row.expected_class_id),
         "mode": row.mode,
@@ -157,10 +152,10 @@ def get_sample(sample_id: str, _reviewer: Reviewer, request: Request) -> JSONRes
             .order_by(ReviewEvent.created_at, ReviewEvent.id)
         )
         history = [
-            {"reviewer": e.reviewer, "created_at": _iso(e.created_at), "review": e.review}
+            {"reviewer": e.reviewer, "created_at": iso_utc(e.created_at), "review": e.review}
             for e in events
         ]
-        body = {**_record(stored), "received_at": _iso(stored.received_at), "history": history}
+        body = {**_record(stored), "received_at": iso_utc(stored.received_at), "history": history}
     return JSONResponse(body)
 
 

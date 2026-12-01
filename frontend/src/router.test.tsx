@@ -24,7 +24,7 @@ describe('routing', () => {
 
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(screen.getByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Zbieranie danych' }))
     expect(screen.getByRole('heading', { name: 'Przepisz znak' })).toBeInTheDocument()

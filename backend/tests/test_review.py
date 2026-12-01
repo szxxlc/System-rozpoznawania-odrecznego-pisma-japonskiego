@@ -4,6 +4,7 @@ import sqlite3
 import uuid
 
 import pytest
+from conftest import record_consent
 from fastapi.testclient import TestClient
 from kana_ml.samples import load_samples
 from test_predict_feedback import A_ID, CLASSES, O_ID, StubPredictor, feedback, predict
@@ -38,9 +39,10 @@ def review_settings(settings):
 
 
 @pytest.fixture
-def api(review_settings):
-    """Client of an app whose model always predicts お."""
+def api(review_settings, submission):
+    """Client of an app whose model always predicts お; the example writer has consented."""
     with TestClient(create_app(review_settings, predictor=StubPredictor(O_ID))) as client:
+        record_consent(client, submission)
         yield client
 
 

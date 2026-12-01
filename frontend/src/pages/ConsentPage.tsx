@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import { useLocation, useNavigate } from 'react-router'
+import { postConsent, postConsentWithdrawal } from '../api'
 import ButtonLink from '../components/ButtonLink'
 import { checkboxLabel, consentVersion, participantText, startLabel } from '../consent'
 import {
   acceptConsent,
   isPersistent,
+  setConsentRecorded,
   useWriter,
   withdrawConsent,
   type Handedness,
@@ -63,6 +65,10 @@ function useTarget() {
   return typeof from === 'string' && writingRoutes.includes(from) ? from : '/write'
 }
 
+// Router state `notice` explains why the writer landed here again (set when the server refused a withdrawn id).
+const withdrawnNotice = 'Zgoda dla tego identyfikatora została wycofana – udziel jej ponownie.'
+const withdrawalError = 'Nie udało się zapisać wycofania zgody – sprawdź połączenie i spróbuj ponownie.'
+
 function ConsentForm() {
   const target = useTarget()
   const navigate = useNavigate()
@@ -70,9 +76,21 @@ function ConsentForm() {
   const [handedness, setHandedness] = useState<Handedness | ''>('')
   const [level, setLevel] = useState<JapaneseLevel | ''>('')
 
-  function submit(e: FormEvent) {
+  const [saving, setSaving] = useState(false)
+
+  async function submit(e: FormEvent) {
     e.preventDefault()
-    acceptConsent({ handedness: handedness || null, japanese_level: level || null })
+    setSaving(true)
+    const writer = acceptConsent({ handedness: handedness || null, japanese_level: level || null })
+    const result = await postConsent(writer)
+    if (result.ok) setConsentRecorded(true)
+    // Any other failure is retried by the writing page before the first sample is sent.
+    if (!result.ok && result.kind === 'conflict') {
+      // The server knows this id as withdrawn: forget it, so the next acceptance gets a new one.
+      withdrawConsent()
+      navigate('/', { replace: true, state: { from: target, notice: 'withdrawn' } })
+      return
+    }
     navigate(target)
   }
 
@@ -97,7 +115,7 @@ function ConsentForm() {
       </fieldset>
       <button
         type="submit"
-        disabled={!agreed}
+        disabled={!agreed || saving}
         className="rounded-xl bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {startLabel}
@@ -109,6 +127,15 @@ function ConsentForm() {
 function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: string }) {
   const target = useTarget()
   const [confirming, setConfirming] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  // Local consent stays until the server confirms the withdrawal, so the proof never lags behind the app.
+  async function withdraw() {
+    setFailed(false)
+    const result = await postConsentWithdrawal(writerId)
+    if (result.ok) withdrawConsent()
+    else setFailed(true)
+  }
   return (
     <div className="space-y-4">
       <p>Zgoda udzielona {new Date(acceptedAt).toLocaleDateString('pl-PL')} (wersja {consentVersion}).</p>
@@ -123,7 +150,7 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
             <span role="alert">Na pewno wycofać zgodę?</span>
             <button
               type="button"
-              onClick={withdrawConsent}
+              onClick={withdraw}
               className="rounded-xl bg-momo-pink px-4 py-2 font-medium text-slate-900 hover:opacity-80"
             >
               Tak, wycofaj
@@ -138,6 +165,11 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
           </button>
         )}
       </div>
+      {failed && (
+        <p role="alert" className="font-medium text-red-700">
+          {withdrawalError}
+        </p>
+      )}
     </div>
   )
 }
@@ -145,6 +177,7 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
 export default function ConsentPage() {
   const writer = useWriter()
   const valid = writer?.consent_version === consentVersion
+  const notice = (useLocation().state as { notice?: unknown } | null)?.notice
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-bold">Zgoda na udział w zbieraniu danych</h1>
@@ -152,6 +185,11 @@ export default function ConsentPage() {
         <p role="status" className="rounded-xl bg-momo-pink/30 p-3">
           Twoja przeglądarka nie pozwala zapamiętać zgody – po zamknięciu karty trzeba będzie zaakceptować ją
           ponownie.
+        </p>
+      )}
+      {notice === 'withdrawn' && !valid && (
+        <p role="status" className="rounded-xl bg-momo-pink/30 p-3">
+          {withdrawnNotice}
         </p>
       )}
       {valid && writer ? <ConsentGiven writerId={writer.writer_id} acceptedAt={writer.accepted_at} /> : <ConsentForm />}
