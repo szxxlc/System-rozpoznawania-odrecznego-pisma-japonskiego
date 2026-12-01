@@ -4,6 +4,7 @@ import CharacterTemplate from '../components/CharacterTemplate'
 import StrokeOrder from '../components/StrokeOrder'
 import { activeClasses, classById } from '../classes'
 import { parseRepetitions, planSeries, REPETITION_OPTIONS } from '../collection/plan'
+import { pluralPl } from '../collection/plural'
 import { clearProgress, loadProgress, saveProgress, type Progress } from '../collection/progress'
 import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanvas'
 import { buildSample } from '../sample'
@@ -14,6 +15,8 @@ import { generateUuid } from '../writer'
 const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
 const primaryButtonClass =
   'rounded-xl bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:opacity-50'
+
+const CHARACTER_FORMS = ['znak', 'znaki', 'znaków'] as const
 
 type Summary = { saved: number; skipped: number }
 
@@ -72,7 +75,8 @@ export default function CollectionPage() {
       <section className="space-y-4">
         <h1 className="text-2xl font-bold">Seria zakończona</h1>
         <p>
-          Dziękujemy! Zapisano {summary.saved} znaków, pominięto {summary.skipped}.
+          Dziękujemy! Zapisano {summary.saved} {pluralPl(summary.saved, CHARACTER_FORMS)}, pominięto {summary.skipped}{' '}
+          {pluralPl(summary.skipped, CHARACTER_FORMS)}.
         </p>
         <button type="button" onClick={() => setSummary(null)} className={primaryButtonClass}>
           Nowa seria

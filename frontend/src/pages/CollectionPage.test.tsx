@@ -194,7 +194,7 @@ describe('CollectionPage series', () => {
     await user.click(screen.getByRole('button', { name: 'Pomiń' }))
     await send(user)
 
-    expect(await screen.findByText('Dziękujemy! Zapisano 1 znaków, pominięto 1.')).toBeInTheDocument()
+    expect(await screen.findByText('Dziękujemy! Zapisano 1 znak, pominięto 1 znak.')).toBeInTheDocument()
     expect(localStorage.getItem(PROGRESS_KEY)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Nowa seria' }))
     expect(screen.getByLabelText('Liczba powtórzeń')).toBeInTheDocument()
