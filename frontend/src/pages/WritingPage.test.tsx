@@ -101,7 +101,7 @@ describe('WritingPage', () => {
     expect(body.task.mode).toBe('collection')
     expect(body.task.reference_glyph_shown).toBe(true)
     expect(body.device.pointer_type).toBe('mouse')
-    expect(screen.getByRole('link', { name: 'Następny znak' })).toHaveAttribute('href', '/collect')
+    expect((await screen.findByRole('link', { name: 'Następny znak' }))).toHaveAttribute('href', '/collect')
   })
 
   it('after a network error shows an alert and retries with the identical body', async () => {
