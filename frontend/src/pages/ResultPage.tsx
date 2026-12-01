@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { postPredict, type PostPredictResult } from '../api'
+import { postFeedback, postPredict, type PostPredictResult } from '../api'
 import ButtonLink from '../components/ButtonLink'
 import CharacterTemplate from '../components/CharacterTemplate'
 import { classById } from '../classes'
@@ -14,6 +14,15 @@ export type ResultState = { sampleId: string; expectedClassId: number; mode: Mod
 const routeFor: Record<Mode, string> = { exercise: '/write', collection: '/collect' }
 
 type Prediction = { status: 'loading' } | PostPredictResult
+
+type Decision =
+  | { status: 'idle' }
+  | { status: 'sending' }
+  | { status: 'error' }
+  | { status: 'taken' } // a different decision is already stored
+  | { status: 'done'; markedCorrect: boolean }
+
+const buttonClass = 'rounded-xl border border-slate-900 px-5 py-2.5 font-medium hover:bg-white/50 disabled:opacity-50'
 
 function NoSample() {
   return (
@@ -32,6 +41,12 @@ function Result({ state }: { state: ResultState }) {
   const { sampleId, expectedClassId, mode, drawing } = state
   const [prediction, setPrediction] = useState<Prediction>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [decision, setDecision] = useState<Decision>({ status: 'idle' })
+  const confirmation = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (decision.status === 'done' || decision.status === 'taken') confirmation.current?.focus()
+  }, [decision.status])
 
   // Predicting is idempotent on the server, so a repeated effect (StrictMode) is harmless; `cancelled` drops stale answers.
   useEffect(() => {
@@ -46,6 +61,7 @@ function Result({ state }: { state: ResultState }) {
 
   const retry = () => {
     setPrediction({ status: 'loading' })
+    setDecision({ status: 'idle' })
     setAttempt((n) => n + 1)
   }
 
@@ -75,7 +91,7 @@ function Result({ state }: { state: ResultState }) {
             <button
               type="button"
               onClick={retry}
-              className="rounded-xl border border-slate-900 px-5 py-2.5 font-medium hover:bg-white/50"
+              className={buttonClass}
             >
               Spróbuj ponownie
             </button>
@@ -89,6 +105,17 @@ function Result({ state }: { state: ResultState }) {
   const { inference } = prediction
   const predicted = classById(inference.predicted_class_id)
   const aiCorrect = inference.predicted_class_id === expectedClassId
+
+  const decide = async (markedCorrect: boolean) => {
+    setDecision({ status: 'sending' })
+    const result = await postFeedback(sampleId, markedCorrect)
+    if (result.ok) setDecision({ status: 'done', markedCorrect: result.feedback.user_final_marked_correct })
+    else if (result.kind === 'conflict') setDecision({ status: 'taken' })
+    else if (result.kind === 'no_prediction') retry()
+    else setDecision({ status: 'error' })
+  }
+  const sending = decision.status === 'sending'
+  const finished = decision.status === 'done' || decision.status === 'taken'
 
   return (
     <section className="space-y-4">
@@ -117,6 +144,31 @@ function Result({ state }: { state: ResultState }) {
       <p className={`text-lg font-bold ${aiCorrect ? 'text-green-700' : 'text-red-700'}`}>
         {aiCorrect ? '✓ Poprawnie' : '✗ Niepoprawnie'}
       </p>
+      {!finished && (
+        <div className="flex flex-wrap gap-3">
+          <button type="button" disabled={sending} onClick={() => decide(aiCorrect)} className={buttonClass}>
+            {sending ? 'Zapisywanie…' : 'Akceptuję wynik'}
+          </button>
+          <button type="button" disabled={sending} onClick={() => decide(!aiCorrect)} className={buttonClass}>
+            {aiCorrect ? 'Zmieniam na niepoprawnie' : 'Zmieniam na poprawnie – napisałem dobrze'}
+          </button>
+        </div>
+      )}
+      {decision.status === 'error' && (
+        <p role="alert">Nie udało się zapisać oceny – sprawdź połączenie i spróbuj ponownie.</p>
+      )}
+      {finished && (
+        <div ref={confirmation} tabIndex={-1} className="space-y-4 outline-none">
+          <p className="text-lg font-bold">
+            {decision.status === 'taken'
+              ? 'Ocena tej próbki została już zapisana.'
+              : decision.markedCorrect
+                ? 'Zaliczone'
+                : 'Niezaliczone'}
+          </p>
+          {nextLink}
+        </div>
+      )}
     </section>
   )
 }
