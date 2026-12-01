@@ -28,9 +28,14 @@ Skopiuj `.env.example` do `.env` i ustaw wartości (zmienne środowiskowe z pref
 | `KANA_CORS_ORIGINS` | dozwolone originy frontendu, rozdzielone przecinkami (domyślnie brak) |
 | `KANA_MAX_BODY_BYTES` | limit rozmiaru żądania w bajtach (domyślnie 1048576) |
 | `KANA_PREDICTOR` | wybór predyktora z pakietu `kana-ml` (domyślnie `mock`; prawdziwy model w zadaniu #27) |
+| `KANA_FRONTEND_DIST` | katalog z zbudowanym frontendem (`frontend/dist`); gdy ustawiony, API serwuje aplikację pod tym samym originem (domyślnie puste = tylko API) |
 | `KANA_REVIEWER_TOKENS` | recenzenci panelu: pary `nazwa:token` rozdzielone przecinkami (domyślnie puste = panel wyłączony) |
 
 `KANA_DATA_DIR` musi leżeć **poza repozytorium** – aplikacja nie uruchomi się, jeśli wskazuje katalog wewnątrz niego. Katalog jest tworzony przy starcie.
+
+### Serwowanie frontendu
+
+Z ustawionym `KANA_FRONTEND_DIST` ten sam proces serwuje pliki z `dist/` oraz `index.html` dla każdej innej ścieżki spoza `/api` (trasy React Routera: `/write`, `/collect`, `/review/<id>`). Nieznane ścieżki `/api/*` nadal zwracają JSON 404, a brakujący plik w `/assets/` – 404. Pliki z `/assets/` mają długi cache (nazwy z hashem), `index.html` – `no-cache`. Start kończy się błędem, jeśli w katalogu nie ma `index.html`. Użycie produkcyjne: [docs/wdrozenie.md](../docs/wdrozenie.md).
 
 ### Tokeny recenzentów
 
