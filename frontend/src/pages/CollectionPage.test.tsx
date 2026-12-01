@@ -116,7 +116,7 @@ describe('CollectionPage series', () => {
     expect(urls.some((url) => url.includes('predict'))).toBe(false)
   })
 
-  it('records the stroke order as shown by default and as hidden after the toggle', async () => {
+  it('records the stroke order as shown by default and keeps the hidden preference for the next character', async () => {
     const user = userEvent.setup()
     const fetchMock = mockFetch(201)
     renderAt('/collect')
@@ -135,9 +135,85 @@ describe('CollectionPage series', () => {
     const [first, second] = sentBodies(fetchMock)
     expect(first.schema_version).toBe('1.1.0')
     expect(first.task.stroke_order_shown).toBe(true)
-    expect(second.task.stroke_order_shown).toBe(false)
+    // The diagram was visible when this character was displayed, so hiding it later does not undo that.
+    expect(second.task.stroke_order_shown).toBe(true)
     // The preference stays for the next character.
     expect(screen.getByRole('button', { name: 'Pokaż kolejność kresek' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  describe('stroke order shown at any time while writing', () => {
+    const toggle = (user: User, name: 'Ukryj kolejność kresek' | 'Pokaż kolejność kresek') =>
+      user.click(screen.getByRole('button', { name }))
+
+    it('records true when the diagram was visible and hidden before sending', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockFetch(201)
+      renderAt('/collect')
+      await start(user)
+      await toggle(user, 'Ukryj kolejność kresek')
+      await send(user)
+      await screen.findByText('Znak 2 / 92')
+      expect(sentBodies(fetchMock)[0].task.stroke_order_shown).toBe(true)
+    })
+
+    it('records false when the diagram stayed hidden for the whole character', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockFetch(201)
+      renderAt('/collect')
+      await start(user)
+      await toggle(user, 'Ukryj kolejność kresek')
+      await send(user)
+      await screen.findByText('Znak 2 / 92')
+      await send(user)
+      await screen.findByText('Znak 3 / 92')
+      expect(sentBodies(fetchMock)[1].task.stroke_order_shown).toBe(false)
+    })
+
+    it('records true when the diagram was hidden and shown again', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockFetch(201)
+      renderAt('/collect')
+      await start(user)
+      await toggle(user, 'Ukryj kolejność kresek')
+      await send(user)
+      await screen.findByText('Znak 2 / 92')
+      await toggle(user, 'Pokaż kolejność kresek')
+      await toggle(user, 'Ukryj kolejność kresek')
+      await send(user)
+      await screen.findByText('Znak 3 / 92')
+      expect(sentBodies(fetchMock)[1].task.stroke_order_shown).toBe(true)
+    })
+
+    it('does not carry the flag over to the next character', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockFetch(201)
+      renderAt('/collect')
+      await start(user)
+      await send(user)
+      await screen.findByText('Znak 2 / 92')
+      await toggle(user, 'Ukryj kolejność kresek')
+      await send(user)
+      await screen.findByText('Znak 3 / 92')
+      const [first, second] = sentBodies(fetchMock)
+      expect(first.task.stroke_order_shown).toBe(true)
+      expect(second.task.stroke_order_shown).toBe(true)
+      await send(user)
+      await screen.findByText('Znak 4 / 92')
+      expect(sentBodies(fetchMock)[2].task.stroke_order_shown).toBe(false)
+    })
+
+    it('keeps the flag after clearing the drawing', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockFetch(201)
+      renderAt('/collect')
+      await start(user)
+      await toggle(user, 'Ukryj kolejność kresek')
+      drawStroke()
+      await user.click(screen.getByRole('button', { name: 'Wyczyść' }))
+      await send(user)
+      await screen.findByText('Znak 2 / 92')
+      expect(sentBodies(fetchMock)[0].task.stroke_order_shown).toBe(true)
+    })
   })
 
   it('skips a character without sending anything', async () => {
