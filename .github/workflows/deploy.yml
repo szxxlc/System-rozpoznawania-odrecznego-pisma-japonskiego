@@ -118,6 +118,26 @@ jobs:
           printf '%s\n' "$PROD_ENV" | ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             'umask 077 && cat > ~/app/backend/.env.tmp && mv ~/app/backend/.env.tmp ~/app/backend/.env'
 
+      # The deploy user must not be able to install unit files (it controls the repo copy, so it
+      # could drop `User=momo` and become root). An admin installs them; here we only compare.
+      - name: Check the systemd units are up to date
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" '
+            outdated=
+            for unit in momo.service momo-backup.service momo-backup.timer; do
+              if ! cmp -s ~/app/deploy/$unit /etc/systemd/system/$unit; then
+                echo "::error::/etc/systemd/system/$unit differs from deploy/$unit in this commit."
+                outdated=1
+              fi
+            done
+            if [ -n "$outdated" ]; then
+              echo "::error::Nothing was changed on the Pi. As the admin user run: scp -P 2025 -r deploy <admin>@<host>:~/momo-setup/ and then on the Pi: sudo bash ~/momo-setup/deploy/setup-pi.sh \"<deploy pub key>\" (units only: see docs/wdrozenie.md, section Prywatnosc logow). Then re-run the deploy."
+              exit 1
+            fi
+          '
+
       - name: Install dependencies and restart the app
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
