@@ -89,6 +89,7 @@ export default function WritingPage({ mode }: { mode: Mode }) {
       drawing,
       kanaClass,
       mode,
+      strokeOrderShown: collection && showStrokes,
       writer,
       sessionId: getSessionId(),
       sampleId: generateUuid(),

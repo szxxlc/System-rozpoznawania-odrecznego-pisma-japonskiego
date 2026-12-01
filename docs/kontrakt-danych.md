@@ -21,13 +21,22 @@ Jedna próbka = jeden napisany znak z **pełną trajektorią online**.
 | Część | Kto ustawia | Zawartość |
 |---|---|---|
 | identyfikatory i wersje | frontend | `sample_id` (UUID tworzony przez klienta – ponowne wysłanie nie tworzy duplikatu), `session_id` (jedna karta przeglądarki), pseudonimowy `writer_id`, `created_at` (UTC), `app_version` (wersja frontendu z `package.json`), `class_set_version`, `consent_version` |
-| `task` | frontend | `expected_class_id`, `expected_character`, `mode` (`exercise` – z pamięci, `collection` – zbieranie danych), `reference_glyph_shown` (czy był widoczny wzorzec) |
+| `task` | frontend | `expected_class_id`, `expected_character`, `mode` (`exercise` – z pamięci, `collection` – zbieranie danych), `reference_glyph_shown` (czy był widoczny wzorzec), `stroke_order_shown` (czy był widoczny diagram kolejności kresek KanjiVG; wymagane od schematu 1.1.0) |
 | `device`, `canvas` | frontend | `pointer_type` (`mouse` / `pen` / `touch`), rozmiar pola w px CSS, `device_pixel_ratio` |
 | `strokes` | frontend | kreski w kolejności pisania; punkt = `x`, `y` (surowe px CSS względem lewego górnego rogu pola), `t` (ms od pierwszego dotknięcia), `p` (nacisk 0–1 lub `null`) |
 | `clear_count`, `writer_info` | frontend | ile razy wyczyszczono pole; opcjonalnie ręka pisząca i poziom japońskiego |
 | `inference` | backend | predykcja modelu: `model_version` (`mock` bez prawdziwego modelu), klasa, `score`, `top_k`, czas |
 | `feedback` | backend (z decyzji użytkownika) | `ai_marked_correct`, `user_final_marked_correct` |
 | `review` | recenzent (panel `/review`) | `status` (`unreviewed` / `verified` / `rejected`), `verified_class_id`, `usable_for_training`, `notes`; `reviewer` i `reviewed_at` ustawia serwer |
+
+## Wersje schematu (`schema_version`)
+
+| Wersja | Zmiana |
+|---|---|
+| `1.0.0` | pierwsza wersja |
+| `1.1.0` | `task.stroke_order_shown` (boolean, wymagane) – czy podczas pisania widoczna była kolejność kresek |
+
+Schemat akceptuje obie wersje, więc zapisane wcześniej próbki (także produkcyjne) nadal przechodzą walidację, m.in. przy recenzji. Nowi klienci wysyłają `1.1.0`; w `1.0.0` pole `stroke_order_shown` jest opcjonalne i zwykle go brak (dla takich próbek nie wiadomo, czy kolejność była widoczna). Najnowsza wersja jest ostatnim elementem `enum` w `schema_version`.
 
 ## Zgoda uczestnika
 

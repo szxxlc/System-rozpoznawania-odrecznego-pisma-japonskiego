@@ -23,6 +23,7 @@ const base = {
   drawing,
   kanaClass: classes[0],
   writer,
+  strokeOrderShown: false,
   sessionId: '22222222-2222-4222-8222-222222222222',
   sampleId: '33333333-3333-4333-8333-333333333333',
   createdAt: '2026-01-02T00:00:00.000Z',
@@ -44,7 +45,7 @@ describe('buildSample', () => {
 
   it('takes versions and identifiers from their sources', () => {
     const sample = buildSample({ ...base, mode: 'exercise' })
-    expect(sample.schema_version).toBe(schema.properties.schema_version.const)
+    expect(sample.schema_version).toBe(schema.properties.schema_version.enum.at(-1))
     expect(sample.class_set_version).toBe(classSetVersion)
     expect(sample.consent_version).toBe(consentVersion)
     expect(sample.app_version).toBeTruthy()
@@ -75,10 +76,16 @@ describe('buildSample', () => {
       expected_character: classes[0].character,
       mode: 'exercise',
       reference_glyph_shown: false,
+      stroke_order_shown: false,
     })
     const collection = buildSample({ ...base, mode: 'collection' }).task
     expect(collection.mode).toBe('collection')
     expect(collection.reference_glyph_shown).toBe(true)
+  })
+
+  it('records whether the stroke order was shown', () => {
+    expect(buildSample({ ...base, mode: 'collection', strokeOrderShown: true }).task.stroke_order_shown).toBe(true)
+    expect(buildSample({ ...base, mode: 'collection', strokeOrderShown: false }).task.stroke_order_shown).toBe(false)
   })
 
   it('refuses an empty drawing or one without a pointer type', () => {

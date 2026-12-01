@@ -7,12 +7,15 @@ import type { Writer } from './writer'
 
 export type Mode = HandwritingSample['task']['mode']
 
-const schemaVersion = schema.properties.schema_version.const as HandwritingSample['schema_version']
+/** The schema accepts old versions too; new samples always use the newest one (last in the enum). */
+const schemaVersion = schema.properties.schema_version.enum.at(-1) as HandwritingSample['schema_version']
 
 type BuildInput = {
   drawing: Drawing
   kanaClass: KanaClass
   mode: Mode
+  /** Whether the stroke-order diagram was visible while writing. */
+  strokeOrderShown: boolean
   writer: Writer
   sessionId: string
   sampleId: string
@@ -20,7 +23,7 @@ type BuildInput = {
 }
 
 /** Assembles the sample sent to the API (see docs/kontrakt-danych.md for where each field comes from). */
-export function buildSample({ drawing, kanaClass, mode, writer, sessionId, sampleId, createdAt }: BuildInput): HandwritingSample {
+export function buildSample({ drawing, kanaClass, mode, strokeOrderShown, writer, sessionId, sampleId, createdAt }: BuildInput): HandwritingSample {
   if (drawing.strokes.length === 0 || drawing.pointerType === null) {
     throw new Error('Cannot build a sample from an empty drawing')
   }
@@ -38,6 +41,7 @@ export function buildSample({ drawing, kanaClass, mode, writer, sessionId, sampl
       expected_character: kanaClass.character,
       mode,
       reference_glyph_shown: mode === 'collection',
+      stroke_order_shown: strokeOrderShown,
     },
     device: { pointer_type: drawing.pointerType, ...deviceInfo() },
     canvas: drawing.canvas,
