@@ -33,6 +33,29 @@ Pakiet wymaga tylko `kana-shared`. Wykresy (`matplotlib`) są w dodatku `qc` (lu
 
 W kodzie: `kana_ml.samples.load_samples()`, `kana_ml.quality.dataset_summary()` / `find_suspicious()`, `kana_ml.plotting.save_sample_grid()`.
 
+## Eksport zbioru danych
+
+```bash
+.venv/Scripts/python -m kana_ml.export <źródło> --out data/kana92-export [opcje]
+```
+
+Źródło: plik bazy (`.sqlite3` / `.db`), **kopia zapasowa `.db.gz`** (rozpakowywana do pliku tymczasowego), katalog z `*.json` / `*.jsonl` albo pojedynczy `.jsonl`. Przykład z kopią pobraną przez `deploy/pull-backup.ps1`:
+
+```bash
+.venv/Scripts/python -m kana_ml.export backups/momo-2026-12-02.db.gz --out data/kana92-export
+```
+
+Wynik: `samples.jsonl` (jeden pełny, zwalidowany rekord na linię; kolejność: czas utworzenia, potem `sample_id`) i `manifest.json`. Katalog z eksportem wczytuje `kana_ml.samples.load_samples()` (plik `manifest.json` jest pomijany), więc działa z `make_writer_split` i raportem `kana_ml.qc`.
+
+- **Domyślnie to eksport treningowy:** tylko `review.status = verified` i `usable_for_training = true`. Etykietą jest `review.verified_class_id` (rekord zostaje nienaruszony; `expected_class_id` to tylko zadany znak). Próbki `unreviewed` nigdy nie trafiają do takiego eksportu.
+- `--status verified,rejected,unreviewed|all` (powtarzalne lub po przecinku) wybiera statusy jawnie; próbka bez sekcji `review` liczy się jako `unreviewed`. Taki eksport ma `training_ready: false`.
+- `--since` / `--until` – zakres dat `created_at` (UTC; `YYYY-MM-DD` albo czas ISO; goła data w `--until` obejmuje cały dzień), `--pointer mouse,pen,touch` – filtr urządzenia.
+- **Zgoda:** dla źródła SQLite pomijane są próbki autorów z wycofaną zgodą (`consents.withdrawn_at`); `--include-withdrawn` je zachowuje (`training_ready: false`). Katalog i `.jsonl` nie zawierają zgód – manifest ma wtedy `consent_filter: "unavailable"` i ostrzeżenie (zgód nie zgadujemy).
+- Niepoprawne rekordy nie są po cichu gubione: liczba i powody są w manifeście (`rejected`, `rejected_details`) i na stderr.
+- Kody wyjścia: `0` sukces, `2` błąd (nieczytelne źródło, złe opcje, pusty wynik, niepusty `--out` bez `--force`).
+
+Pola `manifest.json`: `dataset_version` (`kana92-RRRRMMDD-<8 znaków sha256>`), `created_at`, `source` (tylko nazwa pliku, bez ścieżki), `filters`, `label_field`, `class_set_version`, `schema_versions`, `consent_filter` (`applied` / `included_withdrawn` / `unavailable`), `counts` (próbki, autorzy, klasy zweryfikowane), `distributions` (wg klasy zweryfikowanej i zadanej, urządzenia, trybu, statusu recenzji), `excluded` (ile odfiltrowano i dlaczego), `rejected`, `sha256` pliku `samples.jsonl`, `training_ready`, `warnings`.
+
 ## Predykcja (dla backendu)
 
 Backend korzysta wyłącznie z interfejsu w `kana_ml.inference`:

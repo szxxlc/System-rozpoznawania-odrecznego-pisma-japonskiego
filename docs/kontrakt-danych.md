@@ -68,6 +68,10 @@ Dowodem zgody jest tabela `consents` w bazie backendu (nie jest częścią rekor
 - punkty bardzo daleko poza polem pisania (ponad 50% jego rozmiaru),
 - spójność `ai_marked_correct` z predykcją i zadaniem.
 
+## Eksport zbioru
+
+`python -m kana_ml.export` zapisuje `samples.jsonl` (pełne rekordy w formacie schematu) i `manifest.json` z wersją zbioru (`kana92-RRRRMMDD-<hash>`), filtrami, licznościami, rozkładami i sha256. Domyślny eksport treningowy zawiera tylko próbki `verified` + `usable_for_training` autorów bez wycofanej zgody; etykietą jest `review.verified_class_id`. Szczegóły: [`ml/README.md`](../ml/README.md).
+
 ## Testy
 
 ```bash
