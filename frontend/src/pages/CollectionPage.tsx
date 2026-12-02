@@ -27,16 +27,17 @@ type Summary = { saved: number; skipped: number }
  * Active classes the writer has already written on any device (null until known or when the request failed).
  * `refresh` reloads them and returns the result, so a new series always plans from fresh data.
  */
-function useWrittenClasses() {
+function useWrittenClasses(startScreenShown: boolean) {
   const [written, setWritten] = useState<Set<number> | null>(null)
   const refresh = useCallback(async () => {
     const next = await loadWrittenClasses()
     setWritten(next)
     return next
   }, [])
+  // Reloaded whenever the start screen is shown again (mount, after pausing, after a finished series).
   useEffect(() => {
-    void loadWrittenClasses().then(setWritten)
-  }, [])
+    if (startScreenShown) void loadWrittenClasses().then(setWritten)
+  }, [startScreenShown])
   return { written, refresh }
 }
 
@@ -56,7 +57,7 @@ export default function CollectionPage() {
   const [summary, setSummary] = useState<Summary | null>(null)
   // The writer's preference (default: visible); a character records whether the diagram was visible at any time.
   const [showStrokes, setShowStrokes] = useState(true)
-  const { written, refresh } = useWrittenClasses()
+  const { written, refresh } = useWrittenClasses(!running && !summary)
 
   const start = async () => {
     // A failed progress request only means the plain plan (no blocking).
@@ -107,14 +108,7 @@ export default function CollectionPage() {
           Dziękujemy! Zapisano {summary.saved} {pluralPl(summary.saved, CHARACTER_FORMS)}, pominięto {summary.skipped}{' '}
           {pluralPl(summary.skipped, CHARACTER_FORMS)}.
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            setSummary(null)
-            void refresh()
-          }}
-          className={primaryButtonClass}
-        >
+        <button type="button" onClick={() => setSummary(null)} className={primaryButtonClass}>
           Nowa seria
         </button>
       </section>

@@ -275,6 +275,7 @@ describe('CollectionPage series', () => {
     await user.click(screen.getByRole('button', { name: 'Nowa seria' }))
     expect(screen.getByLabelText('Liczba powtórzeń')).toBeInTheDocument()
   })
+})
 
 describe('CollectionPage progress from all visits', () => {
   // Wraps the shared fetch mock and answers the progress request with `classIds` (or a failure).
@@ -323,5 +324,19 @@ describe('CollectionPage progress from all visits', () => {
     await screen.findByRole('heading', { name: 'Przepisz znak' })
     expect(loadProgress()?.plan).toHaveLength(92)
   })
-})
+
+  it('refreshes the count when the start screen is shown again after pausing', async () => {
+    const user = userEvent.setup()
+    const served: number[] = []
+    mockProgress(served)
+    renderAt('/collect')
+    await screen.findByText('Masz już 0 z 92 znaków.')
+    await start(user)
+    await screen.findByRole('heading', { name: 'Przepisz znak' })
+
+    served.push(1, 2, 3) // the server now holds three samples
+    await user.click(screen.getByRole('button', { name: 'Przerwij' }))
+
+    expect(await screen.findByText('Masz już 3 z 92 znaków.')).toBeInTheDocument()
+  })
 })
