@@ -69,8 +69,17 @@ Dokumentacja interaktywna (Swagger): <http://localhost:8000/docs>.
 | `POST /api/samples` | zapis próbki (JSON zgodny z [`sample.schema.json`](../shared/sample.schema.json)) | 201 zapisano, 200 ta sama próbka wysłana ponownie, 403 brak zapisanej zgody autora, 409 to samo `sample_id` z inną treścią, 413 za duże żądanie, 422 błędna próbka |
 | `POST /api/consents` | zapis zgody `{"writer_id", "consent_version", "accepted_at"}` (`writer_id` jak w schemacie próbki, `accepted_at` to czas klienta ze strefą – zapisywany tak, jak przyszedł); zwraca `{writer_id, consent_version, accepted_at, received_at, withdrawn_at}` | 201 zapisano, 200 ta sama zgoda wysłana ponownie (zwraca zapisany rekord; liczy się pierwszy zapis), 409 zgoda tego `writer_id` została wycofana, 422 błędne ciało |
 | `POST /api/consents/withdraw` | wycofanie zgody `{"writer_id"}`: ustawia `withdrawn_at` (czas serwera) we wszystkich jeszcze aktywnych zgodach tego autora; zwraca `{writer_id, withdrawn}` (liczba zmienionych rekordów) | 200 (także dla nieznanego `writer_id` i przy ponowieniu: `withdrawn` = 0), 422 błędne ciało |
+| `POST /api/writers/lookup` | wyszukanie autora po kodzie uczestnika `{"code"}`: kod to 12 cyfr szesnastkowych (wielkość liter, myślniki i spacje są ignorowane, np. `3F6C-1A52-9B0E`); zwraca `{"writer_id"}` | 200 znaleziono, 404 nieznany kod albo autor z wycofaną zgodą (identyczna odpowiedź), 409 kod pasuje do więcej niż jednego autora (nie zgadujemy), 422 kod nie ma 12 cyfr szesnastkowych |
+| `POST /api/writers/progress` | postęp autora `{"writer_id"}`: zwraca `{"class_ids": [...], "count": n}` – posortowane, niepowtarzające się `expected_class_id` wszystkich zapisanych próbek autora (ze wszystkich urządzeń i wizyt) i ich liczba | 200 (także dla nieznanego `writer_id`: pusta lista), 422 błędne ciało |
 | `POST /api/samples/{sample_id}/predict` | predykcja dla zapisanej próbki; zwraca sekcję `inference` | 200 predykcja (nowa lub zapisana wcześniej), 404 brak próbki, 503 błąd predyktora (próbka zostaje, można ponowić) |
 | `POST /api/samples/{sample_id}/feedback` | ocena użytkownika `{"user_final_marked_correct": true\|false}`; zwraca sekcję `feedback` | 200 zapisano lub ta sama decyzja ponownie, 404 brak próbki, 409 brak predykcji albo inna decyzja niż zapisana, 422 błędne ciało żądania |
+
+### Kod uczestnika i postęp
+
+- **Kod uczestnika** to pierwsze 12 cyfr szesnastkowych `writer_id` (wyświetlane wielkimi literami jako `XXXX-XXXX-XXXX`). Jego pierwsze 8 znaków jest takie samo jak w dotychczasowym kodzie, więc wcześniejsze prośby o usunięcie danych nadal działają. Wyszukiwanie obejmuje tylko autorów z zapisaną i niewycofaną zgodą.
+- **Dlaczego 12 znaków:** `writer_id` działa jak hasło (z samym `writer_id` można wycofać zgodę albo wysyłać próbki), a nie ograniczamy liczby żądań (system celowo nie zapisuje adresów IP). Krótszy kod (8 znaków, ok. 4 mld możliwości) dałoby się odgadnąć przez masowe wyszukiwania; 12 znaków (ok. 281 bln) czyni to nieopłacalnym.
+- **Dlaczego POST:** kod i `writer_id` nie trafiają do adresów URL ani logów dostępowych serwera.
+- Nieznany kod i autor z wycofaną zgodą (wycofanie jest ostateczne) dostają tę samą odpowiedź 404, a nieznany `writer_id` w endpoincie postępu – pustą listę, więc endpointy niczego o uczestnikach nie zdradzają.
 
 ### Zgody (dowód zgody RODO)
 
