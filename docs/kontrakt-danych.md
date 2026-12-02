@@ -43,6 +43,7 @@ Schemat akceptuje obie wersje, więc zapisane wcześniej próbki (także produkc
 Dowodem zgody jest tabela `consents` w bazie backendu (nie jest częścią rekordu próbki): jeden wiersz na parę (`writer_id`, `consent_version`) z czasem przyjęcia podanym przez klienta (`accepted_at`), czasem odebrania przez serwer (`received_at`) i opcjonalnym czasem wycofania (`withdrawn_at`). Frontend zapisuje zgodę przez `POST /api/consents`, a wycofanie przez `POST /api/consents/withdraw`.
 
 - **Próbka wymaga zgody:** backend przyjmuje nową próbkę tylko wtedy, gdy ma niewycofaną zgodę tego samego `writer_id` na tę samą `consent_version` (inaczej 403). Zgoda na starszą wersję tekstu nie obejmuje próbek z nowszą.
+- **Kod uczestnika i kontynuacja na innym urządzeniu:** kod to pierwsze 12 cyfr szesnastkowych `writer_id` (`XXXX-XXXX-XXXX`). Po jego wpisaniu na ekranie zgody (`POST /api/writers/lookup`) uczestnik pisze dalej jako ten sam `writer_id`, więc podział na zbiory po autorach nie rozdziela jego pisma. Endpointy są typu POST, żeby kod i `writer_id` nie trafiały do logów; kod ma 12 znaków, bo `writer_id` jest de facto hasłem, a nie ograniczamy liczby żądań. Postęp (`POST /api/writers/progress`) zwraca klasy z wszystkich zapisanych próbek autora. Szczegóły: [`backend/README.md`](../backend/README.md).
 - Wycofanie jest ostateczne dla danego `writer_id`; nie usuwa już zapisanych próbek (te usuwa administrator na prośbę uczestnika). Szczegóły endpointów: [`backend/README.md`](../backend/README.md).
 
 ## Najważniejsze zasady

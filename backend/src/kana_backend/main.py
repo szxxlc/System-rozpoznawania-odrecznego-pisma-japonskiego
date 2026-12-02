@@ -19,6 +19,7 @@ from kana_backend.db import create_db_engine, create_session_factory, run_migrat
 from kana_backend.frontend import mount_frontend
 from kana_backend.review import router as review_router
 from kana_backend.samples import router as samples_router
+from kana_backend.writers import router as writers_router
 
 
 def create_app(settings: Settings | None = None, predictor: Predictor | None = None) -> FastAPI:
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
     app.include_router(samples_router)
     app.include_router(consents_router)
     app.include_router(review_router)
+    app.include_router(writers_router)
     if settings.frontend_dist:  # last: its catch-all route must not shadow the API
         mount_frontend(app, settings.frontend_dist)
     return app

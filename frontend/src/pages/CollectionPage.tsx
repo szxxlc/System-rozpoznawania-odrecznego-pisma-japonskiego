@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { postWriterProgress } from '../api'
 import CharacterTemplate from '../components/CharacterTemplate'
 import StrokeOrder from '../components/StrokeOrder'
 import { activeClasses, classById } from '../classes'
@@ -10,15 +11,41 @@ import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanva
 import { buildSample } from '../sample'
 import { getSessionId } from '../session'
 import { errorMessages, useSampleSubmission } from '../useSampleSubmission'
-import { generateUuid } from '../writer'
+import { generateUuid, getWriter } from '../writer'
 
 const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
 const primaryButtonClass =
   'rounded-xl bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:opacity-50'
 
 const CHARACTER_FORMS = ['znak', 'znaki', 'znaków'] as const
+// After "z" (out of N): genitive.
+const TOTAL_FORMS = ['znaku', 'znaków', 'znaków'] as const
 
 type Summary = { saved: number; skipped: number }
+
+/**
+ * Active classes the writer has already written on any device (null until known or when the request failed).
+ * `refresh` reloads them and returns the result, so a new series always plans from fresh data.
+ */
+function useWrittenClasses(startScreenShown: boolean) {
+  const [written, setWritten] = useState<Set<number> | null>(null)
+  const refresh = useCallback(async () => {
+    const next = await loadWrittenClasses()
+    setWritten(next)
+    return next
+  }, [])
+  // Reloaded whenever the start screen is shown again (mount, after pausing, after a finished series).
+  useEffect(() => {
+    if (startScreenShown) void loadWrittenClasses().then(setWritten)
+  }, [startScreenShown])
+  return { written, refresh }
+}
+
+async function loadWrittenClasses(): Promise<Set<number> | null> {
+  const writerId = getWriter()?.writer_id
+  const ids = writerId ? await postWriterProgress(writerId) : null
+  return ids && new Set(ids.filter((id) => activeClasses.some((c) => c.id === id)))
+}
 
 /** Collection series: every character once per round, in random order, with progress kept between visits. */
 export default function CollectionPage() {
@@ -30,11 +57,14 @@ export default function CollectionPage() {
   const [summary, setSummary] = useState<Summary | null>(null)
   // The writer's preference (default: visible); a character records whether the diagram was visible at any time.
   const [showStrokes, setShowStrokes] = useState(true)
+  const { written, refresh } = useWrittenClasses(!running && !summary)
 
-  const start = () => {
+  const start = async () => {
+    // A failed progress request only means the plain plan (no blocking).
+    const writtenNow = await refresh()
     const next: Progress = {
       version: 1,
-      plan: planSeries(activeClasses.map((c) => c.id), repetitions),
+      plan: planSeries(activeClasses.map((c) => c.id), repetitions, Math.random, writtenNow ?? undefined),
       index: 0,
       repetitions,
       savedCount: 0,
@@ -105,6 +135,11 @@ export default function CollectionPage() {
         Zobaczysz po kolei każdy znak kana razem z wzorcem – przepisz go, kopiując wzorzec. Każdy znak zapisuje się
         od razu po kliknięciu „Wyślij”, więc możesz przerwać serię i wrócić do niej później.
       </p>
+      {written && (
+        <p>
+          Masz już {written.size} z {activeClasses.length} {pluralPl(activeClasses.length, TOTAL_FORMS)}.
+        </p>
+      )}
       {progress ? (
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => setRunning(true)} className={primaryButtonClass}>

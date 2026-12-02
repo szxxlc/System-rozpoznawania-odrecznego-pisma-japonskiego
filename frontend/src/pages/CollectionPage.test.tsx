@@ -1,9 +1,9 @@
 import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearProgress, loadProgress, PROGRESS_KEY, saveProgress, type Progress } from '../collection/progress'
 import { drawStroke, mockFetch, renderAt, sentBodies, submissions } from '../test-helpers'
-import { acceptConsent, withdrawConsent } from '../writer'
+import { acceptConsent, getWriter, withdrawConsent } from '../writer'
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -274,5 +274,69 @@ describe('CollectionPage series', () => {
     expect(localStorage.getItem(PROGRESS_KEY)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Nowa seria' }))
     expect(screen.getByLabelText('Liczba powtórzeń')).toBeInTheDocument()
+  })
+})
+
+describe('CollectionPage progress from all visits', () => {
+  // Wraps the shared fetch mock and answers the progress request with `classIds` (or a failure).
+  function mockProgress(classIds: number[] | 'fail') {
+    const base = mockFetch(201)
+    const fn = vi.fn((url: string) =>
+      url === '/api/writers/progress'
+        ? classIds === 'fail'
+          ? Promise.reject(new TypeError('network'))
+          : Promise.resolve({ status: 200, json: () => Promise.resolve({ class_ids: classIds, count: classIds.length }) })
+        : base(url),
+    )
+    vi.stubGlobal('fetch', fn)
+    return fn
+  }
+  const firstIds = Array.from({ length: 30 }, (_, i) => i)
+
+  it('shows how many characters were already written', async () => {
+    mockProgress(firstIds)
+    renderAt('/collect')
+
+    expect(await screen.findByText('Masz już 30 z 92 znaków.')).toBeInTheDocument()
+  })
+
+  it('asks for progress with the writer id and plans the missing characters first', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockProgress(firstIds)
+    renderAt('/collect')
+    await screen.findByText('Masz już 30 z 92 znaków.')
+    await start(user)
+
+    await screen.findByRole('heading', { name: 'Przepisz znak' })
+    const call = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([u]) => u === '/api/writers/progress')!
+    expect(JSON.parse(call[1].body as string)).toEqual({ writer_id: getWriter()!.writer_id })
+    const plan = loadProgress()!.plan
+    expect(plan.slice(0, 62).every((id) => !firstIds.includes(id))).toBe(true)
+    expect(plan.slice(62).every((id) => firstIds.includes(id))).toBe(true)
+  })
+
+  it('falls back to the plain plan without a message when the progress request fails', async () => {
+    const user = userEvent.setup()
+    mockProgress('fail')
+    renderAt('/collect')
+    await start(user)
+
+    await screen.findByRole('heading', { name: 'Przepisz znak' })
+    expect(loadProgress()?.plan).toHaveLength(92)
+  })
+
+  it('refreshes the count when the start screen is shown again after pausing', async () => {
+    const user = userEvent.setup()
+    const served: number[] = []
+    mockProgress(served)
+    renderAt('/collect')
+    await screen.findByText('Masz już 0 z 92 znaków.')
+    await start(user)
+    await screen.findByRole('heading', { name: 'Przepisz znak' })
+
+    served.push(1, 2, 3) // the server now holds three samples
+    await user.click(screen.getByRole('button', { name: 'Przerwij' }))
+
+    expect(await screen.findByText('Masz już 3 z 92 znaków.')).toBeInTheDocument()
   })
 })

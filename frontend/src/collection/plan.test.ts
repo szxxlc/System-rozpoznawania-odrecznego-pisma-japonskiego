@@ -51,6 +51,32 @@ describe('planSeries', () => {
   it('is not in class order', () => {
     expect(planSeries(ids, 1, seeded(7))).not.toEqual(ids)
   })
+
+  describe('with already written classes', () => {
+    const written = new Set(ids.slice(0, 30))
+
+    it('puts the missing classes first in the first round, then the written ones', () => {
+      const plan = planSeries(ids, 1, seeded(5), written)
+      expect(plan.slice(0, 62).every((id) => !written.has(id))).toBe(true)
+      expect(plan.slice(62).every((id) => written.has(id))).toBe(true)
+      expect([...plan].sort((a, b) => a - b)).toEqual(ids)
+    })
+
+    it('shuffles the missing classes instead of keeping their order', () => {
+      const missing = planSeries(ids, 1, seeded(5), written).slice(0, 62)
+      expect(missing).not.toEqual(ids.slice(30))
+      expect(missing).not.toEqual(planSeries(ids, 1, seeded(6), written).slice(0, 62))
+    })
+
+    it('keeps later rounds as full shuffles of every class', () => {
+      const plan = planSeries(ids, 2, seeded(5), written)
+      expect([...plan.slice(92)].sort((a, b) => a - b)).toEqual(ids)
+    })
+
+    it('behaves as before when nothing is written', () => {
+      expect(planSeries(ids, 2, seeded(5), new Set())).toEqual(planSeries(ids, 2, seeded(5)))
+    })
+  })
 })
 
 describe('parseRepetitions', () => {

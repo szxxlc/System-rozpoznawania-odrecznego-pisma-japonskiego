@@ -123,3 +123,26 @@ export async function postFeedback(sampleId: string, userFinalMarkedCorrect: boo
   }
   return { ok: false, kind: 'server' }
 }
+
+export type LookupResult =
+  | { ok: true; writerId: string }
+  | { ok: false; kind: 'not_found' | 'ambiguous' | 'invalid' | 'network' | 'server' }
+
+/** Finds the writer behind a participant code (12 hex digits, see normalizeCode); POST keeps the code out of URLs. */
+export async function postWriterLookup(code: string): Promise<LookupResult> {
+  const response = await postJson('/api/writers/lookup', { code })
+  if (!response) return { ok: false, kind: 'network' }
+  if (response.status === 200) return { ok: true, writerId: (await response.json()).writer_id }
+  if (response.status === 404) return { ok: false, kind: 'not_found' }
+  if (response.status === 409) return { ok: false, kind: 'ambiguous' }
+  if (response.status === 422) return { ok: false, kind: 'invalid' }
+  return { ok: false, kind: 'server' }
+}
+
+/** Class ids the writer has already written, from the samples of all devices; null when the request failed. */
+export async function postWriterProgress(writerId: string): Promise<number[] | null> {
+  const response = await postJson('/api/writers/progress', { writer_id: writerId })
+  if (!response || response.status !== 200) return null
+  const body = await response.json().catch(() => null)
+  return Array.isArray(body?.class_ids) ? body.class_ids : null
+}

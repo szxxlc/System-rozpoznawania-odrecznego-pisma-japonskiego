@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../router'
 import { consentVersion } from '../consent'
+import { formatCode } from '../participantCode'
 import { acceptConsent, getWriter, withdrawConsent } from '../writer'
 
 function renderAt(path: string, state?: unknown) {
@@ -126,7 +127,7 @@ describe('ConsentPage', () => {
 
     await user.click(screen.getByRole('link', { name: 'Zgoda' }))
     expect(screen.getByText(/Twój kod uczestnika/)).toBeInTheDocument()
-    expect(screen.getByText(id.slice(0, 8))).toBeInTheDocument()
+    expect(screen.getByText(formatCode(id))).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Wycofaj zgodę' }))
     await user.click(screen.getByRole('button', { name: 'Tak, wycofaj' }))
     await waitFor(() => expect(getWriter()).toBeNull())
@@ -218,5 +219,87 @@ describe('ConsentPage', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
     expect(getWriter()?.writer_info).toEqual({ handedness: null, japanese_level: 'none' })
+  })
+
+  describe('participant code lookup', () => {
+    const FOUND_ID = '3f6c1a52-9b0e-4c4b-9a43-2d8f0b7e1c11'
+
+    // Answers the lookup with `lookup` ({status, body}); consent recordings succeed.
+    function mockLookup(lookup: { status: number; body?: unknown } | 'network') {
+      const fn = vi.fn((url: string) => {
+        if (url === '/api/writers/lookup') {
+          return lookup === 'network'
+            ? Promise.reject(new TypeError('network'))
+            : Promise.resolve({ status: lookup.status, json: () => Promise.resolve(lookup.body ?? {}) })
+        }
+        if (url === '/api/consents') return Promise.resolve({ status: 201, json: () => Promise.resolve({}) })
+        return Promise.reject(new TypeError('network'))
+      })
+      vi.stubGlobal('fetch', fn)
+      return fn
+    }
+
+    async function enterCode(user: ReturnType<typeof userEvent.setup>, code: string) {
+      await user.click(screen.getByRole('button', { name: /Pisałeś\(-aś\) już wcześniej/ }))
+      await user.type(screen.getByLabelText('Kod uczestnika'), code)
+      await user.click(screen.getByRole('button', { name: 'Sprawdź kod' }))
+    }
+
+    it('continues as the found writer: stores the id and records the consent for it', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockLookup({ status: 200, body: { writer_id: FOUND_ID } })
+      renderAt('/')
+      await enterCode(user, '3f6c-1A52-9b0e')
+
+      expect(await screen.findByText(/Znaleziono kod 3F6C-1A52-9B0E/)).toBeInTheDocument()
+      expect(bodyOf(fetchMock, '/api/writers/lookup')).toEqual({ code: '3f6c1a529b0e' })
+      await user.click(screen.getByRole('checkbox'))
+      await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
+
+      await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })
+      expect(getWriter()?.writer_id).toBe(FOUND_ID)
+      expect(bodyOf(fetchMock, '/api/consents')).toMatchObject({ writer_id: FOUND_ID })
+    })
+
+    it('says the code was not found on 404 and keeps a new writer id', async () => {
+      const user = userEvent.setup()
+      mockLookup({ status: 404 })
+      renderAt('/')
+      await enterCode(user, '3F6C-1A52-9B0E')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Nie znaleziono kodu, sprawdź go.')
+      await user.click(screen.getByRole('checkbox'))
+      await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
+      await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })
+      expect(getWriter()?.writer_id).not.toBe(FOUND_ID)
+    })
+
+    it('asks to contact the researchers when the code is ambiguous (409)', async () => {
+      const user = userEvent.setup()
+      mockLookup({ status: 409 })
+      renderAt('/')
+      await enterCode(user, '3F6C-1A52-9B0E')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/więcej niż jednej osoby – napisz do nas/)
+    })
+
+    it('shows a retry message on a network error', async () => {
+      const user = userEvent.setup()
+      mockLookup('network')
+      renderAt('/')
+      await enterCode(user, '3F6C-1A52-9B0E')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/sprawdź połączenie i spróbuj ponownie/)
+    })
+
+    it('rejects a malformed code without calling the server', async () => {
+      const user = userEvent.setup()
+      const fetchMock = mockLookup({ status: 404 })
+      renderAt('/')
+      await enterCode(user, '3F6C-1A52')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Kod ma 12 znaków')
+      expect(bodyOf(fetchMock, '/api/writers/lookup')).toBeUndefined()
+    })
   })
 })

@@ -13,6 +13,8 @@ Projekt realizowany w ramach kursu **Algorytmy sztucznej inteligencji w Przemyś
 5. Każda próbka jest zapisywana – osobno: predykcja AI, decyzja użytkownika i (po weryfikacji) faktyczna etykieta.
 6. Zweryfikowane próbki tworzą zbiór uczący; z tych samych trajektorii generowane są obrazy, co pozwala porównać rozpoznawanie **online** i **offline**.
 
+Uczestnik dostaje po zgodzie **kod uczestnika** (`XXXX-XXXX-XXXX`, pierwsze 12 cyfr szesnastkowych jego identyfikatora). Wpisany na innym urządzeniu pozwala pisać dalej jako ta sama osoba (podział zbioru po autorach pozostaje poprawny), a aplikacja pokazuje postęp ze wszystkich wizyt i w trybie zbierania danych zaczyna od brakujących znaków. Szczegóły: [instrukcja dla piszących](docs/instrukcja-dla-piszacych.md), [backend](backend/README.md).
+
 ## Struktura repozytorium
 
 | Katalog | Zawartość |

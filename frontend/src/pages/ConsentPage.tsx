@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import { useLocation, useNavigate } from 'react-router'
-import { postConsent, postConsentWithdrawal } from '../api'
+import { postConsent, postConsentWithdrawal, postWriterLookup, type LookupResult } from '../api'
 import ButtonLink from '../components/ButtonLink'
 import { checkboxLabel, consentVersion, participantText, startLabel } from '../consent'
+import { formatCode, normalizeCode } from '../participantCode'
 import {
   acceptConsent,
   isPersistent,
@@ -71,8 +72,87 @@ function useTarget() {
 const withdrawnNotice = 'Zgoda dla tego identyfikatora została wycofana – udziel jej ponownie.'
 const withdrawalError = 'Nie udało się zapisać wycofania zgody – sprawdź połączenie i spróbuj ponownie.'
 
+const lookupErrors: Record<Exclude<LookupResult, { ok: true }>['kind'], string> = {
+  not_found: 'Nie znaleziono kodu, sprawdź go.',
+  ambiguous: 'Ten kod pasuje do więcej niż jednej osoby – napisz do nas, a wskażemy właściwy.',
+  invalid: 'Kod ma 12 znaków (cyfry 0-9 i litery A-F), np. 3F6C-1A52-9B0E.',
+  network: 'Nie udało się sprawdzić kodu – sprawdź połączenie i spróbuj ponownie.',
+  server: 'Nie udało się sprawdzić kodu – spróbuj ponownie za chwilę.',
+}
+
+/** "I already wrote before": checks a participant code and reports the found writer_id. */
+function CodeLookup({ foundId, onFound }: { foundId: string | null; onFound: (writerId: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  async function check() {
+    const normalized = normalizeCode(code)
+    if (!normalized) return setError(lookupErrors.invalid)
+    setChecking(true)
+    setError(null)
+    const result = await postWriterLookup(normalized)
+    setChecking(false)
+    if (result.ok) onFound(result.writerId)
+    else setError(lookupErrors[result.kind])
+  }
+
+  if (foundId) {
+    return (
+      <p role="status" className="rounded-xl bg-momo-green/30 p-3">
+        Znaleziono kod {formatCode(foundId)}. Zaakceptuj zgodę poniżej, żeby pisać dalej jako ta sama osoba.
+      </p>
+    )
+  }
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="font-medium underline">
+        Pisałeś(-aś) już wcześniej? Wpisz swój kod uczestnika
+      </button>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <label htmlFor="participant-code" className="block font-medium">
+        Kod uczestnika
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="participant-code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void check()
+            }
+          }}
+          placeholder="XXXX-XXXX-XXXX"
+          autoComplete="off"
+          aria-describedby="participant-code-error"
+          className="rounded-xl border border-slate-900 bg-white px-3 py-2 font-mono"
+        />
+        <button
+          type="button"
+          onClick={check}
+          disabled={checking}
+          className="rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50"
+        >
+          Sprawdź kod
+        </button>
+      </div>
+      <p id="participant-code-error" role="alert" className="font-medium text-red-700">
+        {error}
+      </p>
+    </div>
+  )
+}
+
 function ConsentForm() {
   const target = useTarget()
+  // writer_id found by participant code; accepting the consent continues as that writer.
+  const [foundId, setFoundId] = useState<string | null>(null)
   const navigate = useNavigate()
   const [agreed, setAgreed] = useState(false)
   const [handedness, setHandedness] = useState<Handedness | ''>('')
@@ -83,7 +163,7 @@ function ConsentForm() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const writer = acceptConsent({ handedness: handedness || null, japanese_level: level || null })
+    const writer = acceptConsent({ handedness: handedness || null, japanese_level: level || null }, foundId ?? undefined)
     const result = await postConsent(writer)
     if (result.ok) setConsentRecorded(true)
     // Any other failure is retried by the writing page before the first sample is sent.
@@ -97,7 +177,9 @@ function ConsentForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <>
+      <CodeLookup foundId={foundId} onFound={setFoundId} />
+      <form onSubmit={submit} className="space-y-6">
       <div className="space-y-2 text-slate-800 [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-6">
         <Markdown>{participantText}</Markdown>
       </div>
@@ -123,6 +205,7 @@ function ConsentForm() {
         {startLabel}
       </button>
     </form>
+    </>
   )
 }
 
@@ -142,8 +225,8 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
     <div className="space-y-4">
       <p>Zgoda udzielona {new Date(acceptedAt).toLocaleDateString('pl-PL')} (wersja {consentVersion}).</p>
       <p>
-        Twój kod uczestnika: <code className="font-mono font-semibold">{writerId.slice(0, 8)}</code>. Podaj go w
-        wiadomości, jeśli chcesz skorzystać ze swoich praw (np. usunięcia próbek).
+        Kod uczestnika widzisz na dole strony. Podaj go w wiadomości, jeśli chcesz skorzystać ze swoich praw (np.
+        usunięcia próbek).
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <ButtonLink to={target}>Dalej</ButtonLink>
