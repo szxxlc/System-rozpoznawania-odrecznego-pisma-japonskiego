@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router'
 import logo from '../assets/momo-logo.png'
 import ApiStatus from './ApiStatus'
+import ParticipantCode from './ParticipantCode'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-1.5 font-medium text-slate-900 hover:bg-white/50 ${isActive ? 'bg-white/70' : ''}`
@@ -32,6 +33,7 @@ export default function Layout() {
         </div>
       </main>
       <footer className="mx-auto max-w-6xl px-4 pb-6 text-center">
+        <ParticipantCode />
         <ApiStatus />
       </footer>
     </div>

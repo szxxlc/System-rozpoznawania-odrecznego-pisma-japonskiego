@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../router'
 import { consentVersion } from '../consent'
+import { formatCode } from '../participantCode'
 import { acceptConsent, getWriter, withdrawConsent } from '../writer'
 
 function renderAt(path: string, state?: unknown) {
@@ -126,7 +127,7 @@ describe('ConsentPage', () => {
 
     await user.click(screen.getByRole('link', { name: 'Zgoda' }))
     expect(screen.getByText(/Twój kod uczestnika/)).toBeInTheDocument()
-    expect(screen.getByText(id.slice(0, 8))).toBeInTheDocument()
+    expect(screen.getByText(formatCode(id))).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Wycofaj zgodę' }))
     await user.click(screen.getByRole('button', { name: 'Tak, wycofaj' }))
     await waitFor(() => expect(getWriter()).toBeNull())

@@ -87,9 +87,10 @@ export function isPersistent(): boolean {
   return persistent
 }
 
-export function acceptConsent(writerInfo: WriterInfo | null): Writer {
+/** Accepts the consent on this device; `writerId` continues as a writer found by participant code. */
+export function acceptConsent(writerInfo: WriterInfo | null, writerId?: string): Writer {
   const writer: Writer = {
-    writer_id: getWriter()?.writer_id ?? generateUuid(),
+    writer_id: writerId ?? getWriter()?.writer_id ?? generateUuid(),
     consent_version: consentVersion,
     accepted_at: new Date().toISOString(),
     consent_recorded: false,
