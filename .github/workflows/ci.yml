@@ -36,7 +36,7 @@ jobs:
         run: uv run pytest
 
       - name: Run ml and shared tests
-        run: uv run --with matplotlib python -m pytest ../ml ../shared
+        run: uv run --with matplotlib --with "tensorflow-cpu>=2.17,<2.21" python -m pytest ../ml ../shared
 
       - name: Lint
         run: uv run ruff check .
