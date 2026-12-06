@@ -16,7 +16,7 @@ python -m venv .venv                      # w katalogu głównym repo
 .venv/Scripts/python -m pytest ml
 ```
 
-Pakiet wymaga tylko `kana-shared`. Wykresy (`matplotlib`) są w dodatku `qc` (lub `dev`), żeby backend ich nie instalował.
+Pakiet wymaga tylko `kana-shared`. Wykresy (`matplotlib`) są w dodatku `qc` (lub `dev`), a TensorFlow w dodatku `train` (`pip install -e "ml[dev,train]"`), żeby backend ich nie instalował. Testy treningu są pomijane, gdy TensorFlow nie jest zainstalowany; w CI instalowany jest `tensorflow-cpu`.
 
 ## Kontrola jakości danych
 
@@ -127,6 +127,21 @@ manifest.save("ml/experiments/splits/split-2026-12-01.json")
 - Domyślnie etykietą jest `review.verified_class_id` (tylko próbki zweryfikowane i oznaczone do treningu). `label_source="expected"` służy wyłącznie do wstępnych eksperymentów przed weryfikacją i jest zapisany w manifeście z ostrzeżeniem.
 - Autorzy są rozdzielani tak, żeby **w każdym zbiorze byli piszący każdym urządzeniem** (mysz / rysik / dotyk – wg urządzenia, którego autor użył najczęściej); jeśli się nie da, manifest zawiera ostrzeżenie. Wszystkie urządzenia trafiają do treningu, a wyniki raportujemy także osobno dla każdego urządzenia.
 - Mniej niż 3 autorów → błąd; mniej niż 2 autorów w którymś zbiorze → ostrzeżenie (wynik słabo mówi o nowych osobach).
+
+## Trening modelu online (BiLSTM)
+
+```bash
+.venv/Scripts/python -m kana_ml.train_online <źródło> --manifest <split.json> [--name online-bilstm] [--no-augment] [--max-epochs 150] [--seed 42]
+```
+
+- **Model** (`kana_ml.online_model`): 2 warstwy dwukierunkowego LSTM po 64 jednostki, dropout 0,3, średnia po prawdziwych punktach (maska – zawartość paddingu nie wpływa na wynik), softmax na wszystkie 92 klasy.
+- **Trening** (`kana_ml.train_online`): Adam (lr 0,001), batch 32, do 150 epok; wczesne zatrzymanie na stracie walidacyjnej (cierpliwość 15, powrót do najlepszych wag) i zmniejszanie lr ×0,5 po 5 epokach bez poprawy; stały seed. Zbiór testowy z manifestu **nie jest tu używany** (ewaluacja: #20).
+- **Augmentacja** (`kana_ml.augment`, tylko trening, wyłączana `--no-augment`): obrót ±10°, skalowanie osi ±10%, pochylenie ±0,15, szum położenia 1% rozmiaru znaku, tempo ±20%. Kreski i kolejność punktów zostają, każde zniekształcenie ma ziarno.
+- **Zapis eksperymentu** w `ml/experiments/<data-czas>-<nazwa>/` (istniejący katalog nigdy nie jest nadpisywany):
+  - `config.json` – ustawienia treningu, preprocessingu (z odciskiem) i augmentacji, wersja zestawu klas, metadane manifestu i ostrzeżenia, liczby próbek i autorów,
+  - `history.json` – strata, dokładność i lr w kolejnych epokach,
+  - `summary.json` – **czas treningu**, liczba epok, najlepsza epoka, wynik walidacyjny, liczba parametrów, wersje bibliotek i sprzęt,
+  - `model.keras` – model z najlepszej epoki.
 
 ## Wyniki
 
