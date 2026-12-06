@@ -12,6 +12,8 @@ dependencies = ["kana-shared", "numpy>=1.26"]
 
 [project.optional-dependencies]
 qc = ["matplotlib>=3.8"]
+# Model training (online BiLSTM, offline CNN); not needed by the backend mock predictor.
+train = ["tensorflow>=2.17,<2.21"]
 dev = ["pytest>=8", "matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
