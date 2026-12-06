@@ -277,8 +277,9 @@ requires-dist = [
     { name = "matplotlib", marker = "extra == 'qc'", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "tensorflow", marker = "extra == 'train'", specifier = ">=2.17,<2.21" },
 ]
-provides-extras = ["qc", "dev"]
+provides-extras = ["qc", "train", "dev"]
 
 [[package]]
 name = "kana-shared"
