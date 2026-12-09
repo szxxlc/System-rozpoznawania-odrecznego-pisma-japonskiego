@@ -67,7 +67,7 @@ Dokumentacja interaktywna (Swagger): <http://localhost:8000/docs>.
 |---|---|---|
 | `GET /api/health` | sprawdzenie, czy serwer działa | 200 |
 | `POST /api/samples` | zapis próbki (JSON zgodny z [`sample.schema.json`](../shared/sample.schema.json)) | 201 zapisano, 200 ta sama próbka wysłana ponownie, 403 brak zapisanej zgody autora, 409 to samo `sample_id` z inną treścią, 413 za duże żądanie, 422 błędna próbka |
-| `POST /api/consents` | zapis zgody `{"writer_id", "consent_version", "accepted_at"}` (`writer_id` jak w schemacie próbki, `accepted_at` to czas klienta ze strefą – zapisywany tak, jak przyszedł); zwraca `{writer_id, consent_version, accepted_at, received_at, withdrawn_at}` | 201 zapisano, 200 ta sama zgoda wysłana ponownie (zwraca zapisany rekord; liczy się pierwszy zapis), 409 zgoda tego `writer_id` została wycofana, 422 błędne ciało |
+| `POST /api/consents` | zapis zgody `{"writer_id", "consent_version", "accepted_at", "language"?}` (`writer_id` jak w schemacie próbki, `accepted_at` to czas klienta ze strefą – zapisywany tak, jak przyszedł; opcjonalne `language`: `pl` lub `en`, język tekstu zgody, który uczestnik zaakceptował – brak pola zapisuje `null`, inna wartość to 422); zwraca `{writer_id, consent_version, accepted_at, language, received_at, withdrawn_at}` | 201 zapisano, 200 ta sama zgoda wysłana ponownie (zwraca zapisany rekord; liczy się pierwszy zapis), 409 zgoda tego `writer_id` została wycofana, 422 błędne ciało |
 | `POST /api/consents/withdraw` | wycofanie zgody `{"writer_id"}`: ustawia `withdrawn_at` (czas serwera) we wszystkich jeszcze aktywnych zgodach tego autora; zwraca `{writer_id, withdrawn}` (liczba zmienionych rekordów) | 200 (także dla nieznanego `writer_id` i przy ponowieniu: `withdrawn` = 0), 422 błędne ciało |
 | `POST /api/writers/lookup` | wyszukanie autora po kodzie uczestnika `{"code"}`: kod to 12 cyfr szesnastkowych (wielkość liter, myślniki i spacje są ignorowane, np. `3F6C-1A52-9B0E`); zwraca `{"writer_id"}` | 200 znaleziono, 404 nieznany kod albo autor z wycofaną zgodą (identyczna odpowiedź), 409 kod pasuje do więcej niż jednego autora (nie zgadujemy), 422 kod nie ma 12 cyfr szesnastkowych |
 | `POST /api/writers/progress` | postęp autora `{"writer_id"}`: zwraca `{"class_ids": [...], "count": n}` – posortowane, niepowtarzające się `expected_class_id` wszystkich zapisanych próbek autora (ze wszystkich urządzeń i wizyt) i ich liczba | 200 (także dla nieznanego `writer_id`: pusta lista), 422 błędne ciało |
@@ -138,6 +138,7 @@ Schemat bazy zarządzany jest przez [Alembic](https://alembic.sqlalchemy.org) (`
 | `0002` | kolumna `samples.review` i tabela `review_events` |
 | `0003` | tabela `consents` (zapis zgód i ich wycofań po stronie serwera); uruchamia się sama przy starcie, istniejące próbki zostają, nie trzeba usuwać bazy |
 | `0004` | tabela `export_events` (historia eksportów z panelu); istniejące dane bez zmian |
+| `0005` | kolumna `consents.language` (język tekstu zgody: `pl` / `en`, nullable); istniejące zgody zostają z `NULL` |
 
 Nowa migracja po zmianie modeli w `db.py` (z katalogu `backend/`, z ustawionym `KANA_DATA_DIR`):
 

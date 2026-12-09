@@ -36,6 +36,7 @@ def test_fresh_database_is_migrated_to_head(settings):
         "writer_id",
         "consent_version",
         "accepted_at",
+        "language",
         "received_at",
         "withdrawn_at",
     }
@@ -126,3 +127,26 @@ def test_upgrade_from_0003_keeps_data_and_adds_export_events(settings):
     with sqlite3.connect(settings.db_path) as connection:
         assert connection.execute("SELECT writer_id FROM consents").fetchall() == [("w1",)]
         assert connection.execute("SELECT COUNT(*) FROM export_events").fetchone() == (0,)
+
+
+def test_upgrade_from_0004_keeps_consents_with_null_language(settings):
+    engine = create_db_engine(settings.db_path)
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.attributes["engine"] = engine
+    command.upgrade(config, "0004")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO consents (writer_id, consent_version, accepted_at, received_at) "
+                "VALUES ('w1', '1', 't', '2026-01-01 00:00:00')"
+            )
+        )
+    engine.dispose()
+
+    run_migrations(create_db_engine(settings.db_path))
+
+    with sqlite3.connect(settings.db_path) as connection:
+        assert connection.execute("SELECT writer_id, language FROM consents").fetchall() == [
+            ("w1", None)
+        ]

@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     Engine,
     ForeignKey,
+    String,
     UniqueConstraint,
     create_engine,
     event,
@@ -89,6 +90,7 @@ class Consent(Base):
     writer_id: Mapped[str] = mapped_column(index=True)
     consent_version: Mapped[str]
     accepted_at: Mapped[str]  # client time, exactly as sent
+    language: Mapped[str | None] = mapped_column(String(2), default=None)  # consent text language
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
