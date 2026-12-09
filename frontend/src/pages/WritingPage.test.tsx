@@ -10,7 +10,7 @@ beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   withdrawConsent()
-  acceptConsent({ handedness: 'right', japanese_level: 'none' })
+  acceptConsent({ handedness: 'right', japanese_level: 'none' }, 'pl')
 })
 
 describe('WritingPage', () => {
@@ -143,6 +143,7 @@ describe('WritingPage consent recording', () => {
       writer_id: writer.writer_id,
       consent_version: writer.consent_version,
       accepted_at: writer.accepted_at,
+      language: 'pl',
     })
     expect(getWriter()?.consent_recorded).toBe(true)
   })

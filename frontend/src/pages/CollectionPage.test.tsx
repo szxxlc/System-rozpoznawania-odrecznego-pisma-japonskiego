@@ -34,7 +34,7 @@ beforeEach(() => {
   sessionStorage.clear()
   clearProgress()
   withdrawConsent()
-  acceptConsent({ handedness: 'right', japanese_level: 'none' })
+  acceptConsent({ handedness: 'right', japanese_level: 'none' }, 'pl')
 })
 
 describe('CollectionPage start screen', () => {

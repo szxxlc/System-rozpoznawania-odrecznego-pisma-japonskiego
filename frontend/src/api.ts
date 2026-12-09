@@ -65,6 +65,8 @@ export async function postConsent(writer: Writer): Promise<PostConsentResult> {
     writer_id: writer.writer_id,
     consent_version: writer.consent_version,
     accepted_at: writer.accepted_at,
+    // omitted for records saved before the language was kept
+    ...(writer.consent_language && { language: writer.consent_language }),
   })
   if (!response) return { ok: false, kind: 'network' }
   if (response.status === 201 || response.status === 200) return { ok: true }

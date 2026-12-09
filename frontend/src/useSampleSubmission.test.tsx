@@ -32,7 +32,7 @@ const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{childr
 beforeEach(() => {
   localStorage.clear()
   withdrawConsent()
-  acceptConsent(null)
+  acceptConsent(null, 'pl')
 })
 
 describe('useSampleSubmission', () => {

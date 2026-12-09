@@ -3,7 +3,8 @@ import Markdown from 'react-markdown'
 import { useLocation, useNavigate } from 'react-router'
 import { postConsent, postConsentWithdrawal, postWriterLookup, type LookupResult } from '../api'
 import ButtonLink from '../components/ButtonLink'
-import { checkboxLabel, consentVersion, participantText, startLabel } from '../consent'
+import { consentFor, consentVersion } from '../consent'
+import { useLang } from '../i18n/context'
 import { formatCode, normalizeCode } from '../participantCode'
 import {
   acceptConsent,
@@ -160,11 +161,13 @@ function ConsentForm() {
   const [level, setLevel] = useState<JapaneseLevel | ''>('')
 
   const [saving, setSaving] = useState(false)
+  const { lang } = useLang()
+  const { participantText, checkboxLabel, startLabel } = consentFor(lang)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const writer = acceptConsent({ handedness: handedness || null, japanese_level: level || null }, foundId ?? undefined)
+    const writer = acceptConsent({ handedness: handedness || null, japanese_level: level || null }, lang, foundId ?? undefined)
     const result = await postConsent(writer)
     if (result.ok) setConsentRecorded(true)
     // Any other failure is retried by the writing page before the first sample is sent.

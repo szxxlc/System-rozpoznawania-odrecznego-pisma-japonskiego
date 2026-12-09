@@ -102,6 +102,17 @@ describe('postConsent', () => {
     })
   })
 
+  it('sends the language of the accepted consent text', async () => {
+    const fetchMock = reply(201)
+    await postConsent({ ...writer, consent_language: 'en' })
+    expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({
+      writer_id: 'w1',
+      consent_version: '2',
+      accepted_at: '2026-05-01T10:00:00.000Z',
+      language: 'en',
+    })
+  })
+
   it.each([
     [201, { ok: true }],
     [200, { ok: true }],

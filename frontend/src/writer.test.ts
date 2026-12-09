@@ -35,32 +35,32 @@ describe('writer storage', () => {
   })
 
   it('keeps writer_id across accepts and stores the info', () => {
-    const first = acceptConsent({ handedness: 'left', japanese_level: null })
+    const first = acceptConsent({ handedness: 'left', japanese_level: null }, 'pl')
     expect(hasValidConsent()).toBe(true)
     expect(first.consent_version).toBe(consentVersion)
     expect(getWriter()?.writer_info).toEqual({ handedness: 'left', japanese_level: null })
-    const second = acceptConsent(null)
+    const second = acceptConsent(null, 'pl')
     expect(second.writer_id).toBe(first.writer_id)
     expect(getWriter()?.writer_info).toBeNull()
   })
 
   it('rejects a different consent version', () => {
-    acceptConsent(null)
+    acceptConsent(null, 'pl')
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, consent_version: 'old' }))
     expect(hasValidConsent()).toBe(false)
   })
 
   it('withdraw clears the record and the next writer_id is new', () => {
-    const first = acceptConsent(null)
+    const first = acceptConsent(null, 'pl')
     withdrawConsent()
     expect(getWriter()).toBeNull()
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
-    expect(acceptConsent(null).writer_id).not.toBe(first.writer_id)
+    expect(acceptConsent(null, 'pl').writer_id).not.toBe(first.writer_id)
   })
 
   it('a new acceptance is not recorded on the server yet; recording it is remembered', () => {
-    expect(acceptConsent(null).consent_recorded).toBe(false)
+    expect(acceptConsent(null, 'pl').consent_recorded).toBe(false)
     setConsentRecorded(true)
     expect(getWriter()?.consent_recorded).toBe(true)
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).consent_recorded).toBe(true)
@@ -69,9 +69,9 @@ describe('writer storage', () => {
   })
 
   it('accepting a new version resets the recorded flag but keeps writer_id', () => {
-    const first = acceptConsent(null)
+    const first = acceptConsent(null, 'pl')
     setConsentRecorded(true)
-    expect(acceptConsent(null).consent_recorded).toBe(false)
+    expect(acceptConsent(null, 'pl').consent_recorded).toBe(false)
     expect(getWriter()?.writer_id).toBe(first.writer_id)
   })
 
@@ -103,7 +103,7 @@ describe('writer storage', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(blocked)
     try {
-      const w = acceptConsent(null)
+      const w = acceptConsent(null, 'pl')
       expect(isPersistent()).toBe(false)
       expect(hasValidConsent()).toBe(true)
       expect(getWriter()?.writer_id).toBe(w.writer_id)

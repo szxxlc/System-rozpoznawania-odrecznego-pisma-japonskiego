@@ -1,14 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from './router'
+import { renderAt } from './test-helpers'
 import { acceptConsent, withdrawConsent } from './writer'
-
-function renderAt(path: string) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
-}
 
 describe('routing', () => {
   beforeEach(() => {
@@ -36,7 +30,7 @@ describe('routing', () => {
   })
 
   it('opens /write with consent', () => {
-    acceptConsent(null)
+    acceptConsent(null, 'pl')
     renderAt('/write')
     expect(screen.getByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
   })

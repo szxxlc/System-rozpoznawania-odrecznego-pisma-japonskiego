@@ -1,9 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '../router'
+import { renderAt } from '../test-helpers'
 import type { ExportEvent, ExportPreview } from './reviewApi'
 
 type Handler = (url: string, init?: RequestInit) => { status: number; body?: unknown }
@@ -45,7 +43,7 @@ const previewBody = (changes: Partial<ExportPreview> = {}): ExportPreview => ({
 })
 
 const renderExport = () =>
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/review/export'] })} />)
+  renderAt('/review/export')
 
 describe('export page', () => {
   beforeEach(() => {

@@ -5,7 +5,7 @@ import CharacterTemplate from '../components/CharacterTemplate'
 import StrokeOrder from '../components/StrokeOrder'
 import { activeClasses, classById } from '../classes'
 import { parseRepetitions, planSeries, REPETITION_OPTIONS } from '../collection/plan'
-import { pluralPl } from '../collection/plural'
+import { plural } from '../i18n/plural'
 import { clearProgress, loadProgress, saveProgress, type Progress } from '../collection/progress'
 import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanvas'
 import { buildSample } from '../sample'
@@ -17,9 +17,9 @@ const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium ho
 const primaryButtonClass =
   'rounded-xl bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:opacity-50'
 
-const CHARACTER_FORMS = ['znak', 'znaki', 'znaków'] as const
+const CHARACTER_FORMS = { one: 'znak', few: 'znaki', many: 'znaków' }
 // After "z" (out of N): genitive.
-const TOTAL_FORMS = ['znaku', 'znaków', 'znaków'] as const
+const TOTAL_FORMS = { one: 'znaku', few: 'znaków', many: 'znaków' }
 
 type Summary = { saved: number; skipped: number }
 
@@ -105,8 +105,8 @@ export default function CollectionPage() {
       <section className="space-y-4">
         <h1 className="text-2xl font-bold">Seria zakończona</h1>
         <p>
-          Dziękujemy! Zapisano {summary.saved} {pluralPl(summary.saved, CHARACTER_FORMS)}, pominięto {summary.skipped}{' '}
-          {pluralPl(summary.skipped, CHARACTER_FORMS)}.
+          Dziękujemy! Zapisano {summary.saved} {plural('pl', summary.saved, CHARACTER_FORMS)}, pominięto {summary.skipped}{' '}
+          {plural('pl', summary.skipped, CHARACTER_FORMS)}.
         </p>
         <button type="button" onClick={() => setSummary(null)} className={primaryButtonClass}>
           Nowa seria
@@ -137,7 +137,7 @@ export default function CollectionPage() {
       </p>
       {written && (
         <p>
-          Masz już {written.size} z {activeClasses.length} {pluralPl(activeClasses.length, TOTAL_FORMS)}.
+          Masz już {written.size} z {activeClasses.length} {plural('pl', activeClasses.length, TOTAL_FORMS)}.
         </p>
       )}
       {progress ? (

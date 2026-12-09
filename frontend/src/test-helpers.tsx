@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, type InitialEntry } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
+import LanguageProvider from './i18n/LanguageProvider'
+import { storeLanguage, type Lang } from './i18n/language'
 import { routes } from './router'
 
 // Shared by the page tests: pointer events on the canvas, a fetch mock and the router.
@@ -16,8 +18,14 @@ export const pointer = (extra: PointerEventInit = {}): PointerEventInit => ({
   ...extra,
 })
 
-export function renderAt(path: string) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+// The tests default to Polish; pass `lang` to start the app in another language.
+export function renderAt(entry: InitialEntry, lang: Lang = 'pl') {
+  storeLanguage(lang)
+  render(
+    <LanguageProvider>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />
+    </LanguageProvider>,
+  )
 }
 
 export function drawStroke() {
