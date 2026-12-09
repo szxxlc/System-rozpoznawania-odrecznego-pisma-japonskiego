@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Outlet } from 'react-router'
+import { NavLink, Outlet } from 'react-router'
 import type { ReviewContext } from './reviewContext'
 import { clearToken, getToken, setToken } from './reviewApi'
 
@@ -61,6 +61,16 @@ export default function ReviewLayout() {
           Wyloguj
         </button>
       </div>
+      <nav aria-label="Panel recenzji" className="flex gap-4">
+        {[
+          ['/review', 'Próbki', true],
+          ['/review/export', 'Eksport danych', false],
+        ].map(([to, label, end]) => (
+          <NavLink key={String(to)} to={String(to)} end={Boolean(end)} className={({ isActive }) => (isActive ? 'font-bold underline' : 'underline')}>
+            {label}
+          </NavLink>
+        ))}
+      </nav>
       <Outlet context={{ token, logout } satisfies ReviewContext} />
     </section>
   )

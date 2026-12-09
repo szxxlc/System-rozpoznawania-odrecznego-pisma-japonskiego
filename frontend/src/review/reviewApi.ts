@@ -86,7 +86,12 @@ export function clearToken(): void {
   }
 }
 
-async function reviewFetch<T>(token: string, path: string, init: RequestInit = {}): Promise<ReviewResult<T>> {
+async function reviewFetch<T>(
+  token: string,
+  path: string,
+  init: RequestInit = {},
+  read: (response: Response) => Promise<T> = (response) => response.json() as Promise<T>,
+): Promise<ReviewResult<T>> {
   let response: Response
   try {
     response = await apiFetch(path, {
@@ -96,7 +101,7 @@ async function reviewFetch<T>(token: string, path: string, init: RequestInit = {
   } catch {
     return { ok: false, kind: 'network' }
   }
-  if (response.ok) return { ok: true, data: (await response.json()) as T }
+  if (response.ok) return { ok: true, data: await read(response) }
   if (response.status === 401) return { ok: false, kind: 'unauthorized' }
   const body = await response.json().then(
     (b: { detail?: unknown }) => b,
@@ -106,7 +111,11 @@ async function reviewFetch<T>(token: string, path: string, init: RequestInit = {
     return { ok: false, kind: body?.detail === 'sample not found' ? 'not_found' : 'disabled' }
   }
   if (response.status === 422) {
-    const detail = Array.isArray(body?.detail) ? body.detail.map(String) : undefined
+    const detail = Array.isArray(body?.detail)
+      ? body.detail.map(String)
+      : typeof body?.detail === 'string'
+        ? [body.detail]
+        : undefined
     return { ok: false, kind: 'invalid', detail }
   }
   return { ok: false, kind: 'server' }
@@ -134,4 +143,67 @@ export function decide(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(decision),
   })
+}
+
+export type ExportStatus = ReviewStatus | 'all'
+
+/** Body of the export endpoints; omitted fields mean "no filter" (statuses: verified and usable for training). */
+export type ExportRequest = {
+  statuses?: ExportStatus[]
+  since?: string
+  until?: string
+  pointers?: ReviewItem['pointer_type'][]
+  modes?: ReviewItem['mode'][]
+  writers?: string[]
+}
+
+export type ExportPreview = {
+  samples: number
+  writers: number
+  classes: number
+  training_ready: boolean
+  warnings: string[]
+  /** Normalized filters as the server applied them (values are a list or the string "all"). */
+  filters: Record<string, unknown>
+}
+
+export type ExportEvent = {
+  id: number
+  reviewer: string
+  created_at: string
+  filters: Record<string, unknown>
+  samples: number
+  dataset_version: string
+  sha256: string
+}
+
+const postJson = (body: ExportRequest): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export function previewExport(token: string, request: ExportRequest): Promise<ReviewResult<ExportPreview>> {
+  return reviewFetch(token, '/api/review/exports/preview', postJson(request))
+}
+
+const FALLBACK_EXPORT_NAME = 'export.zip'
+
+function filenameOf(response: Response): string {
+  const header = response.headers?.get('Content-Disposition') ?? ''
+  return /filename="?([^";]+)"?/i.exec(header)?.[1] ?? FALLBACK_EXPORT_NAME
+}
+
+export function downloadExport(
+  token: string,
+  request: ExportRequest,
+): Promise<ReviewResult<{ blob: Blob; filename: string }>> {
+  return reviewFetch(token, '/api/review/exports', postJson(request), async (response) => ({
+    blob: await response.blob(),
+    filename: filenameOf(response),
+  }))
+}
+
+export function listExports(token: string): Promise<ReviewResult<ExportEvent[]>> {
+  return reviewFetch(token, '/api/review/exports')
 }

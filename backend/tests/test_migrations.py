@@ -39,6 +39,15 @@ def test_fresh_database_is_migrated_to_head(settings):
         "received_at",
         "withdrawn_at",
     }
+    assert columns["export_events"] == {
+        "id",
+        "reviewer",
+        "created_at",
+        "filters",
+        "sample_count",
+        "dataset_version",
+        "sha256",
+    }
     assert "alembic_version" in columns
 
 
@@ -95,3 +104,25 @@ def test_upgrade_from_0002_keeps_existing_samples(settings):
     with sqlite3.connect(settings.db_path) as connection:
         assert connection.execute("SELECT sample_id FROM samples").fetchall() == [("s1",)]
         assert connection.execute("SELECT COUNT(*) FROM consents").fetchone() == (0,)
+
+
+def test_upgrade_from_0003_keeps_data_and_adds_export_events(settings):
+    engine = create_db_engine(settings.db_path)
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.attributes["engine"] = engine
+    command.upgrade(config, "0003")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO consents (writer_id, consent_version, accepted_at, received_at) "
+                "VALUES ('w1', '1', 't', '2026-01-01 00:00:00')"
+            )
+        )
+    engine.dispose()
+
+    run_migrations(create_db_engine(settings.db_path))
+
+    with sqlite3.connect(settings.db_path) as connection:
+        assert connection.execute("SELECT writer_id FROM consents").fetchall() == [("w1",)]
+        assert connection.execute("SELECT COUNT(*) FROM export_events").fetchone() == (0,)

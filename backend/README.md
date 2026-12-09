@@ -74,6 +74,21 @@ Dokumentacja interaktywna (Swagger): <http://localhost:8000/docs>.
 | `POST /api/samples/{sample_id}/predict` | predykcja dla zapisanej próbki; zwraca sekcję `inference` | 200 predykcja (nowa lub zapisana wcześniej), 404 brak próbki, 503 błąd predyktora (próbka zostaje, można ponowić) |
 | `POST /api/samples/{sample_id}/feedback` | ocena użytkownika `{"user_final_marked_correct": true\|false}`; zwraca sekcję `feedback` | 200 zapisano lub ta sama decyzja ponownie, 404 brak próbki, 409 brak predykcji albo inna decyzja niż zapisana, 422 błędne ciało żądania |
 
+### Eksport danych z panelu
+
+Eksport używa tego samego kodu co CLI `python -m kana_ml.export` (`build_export`) i czyta żywą bazę w trybie tylko do odczytu. Ciało żądania (wszystkie pola opcjonalne, nieznane pola = 422):
+
+```json
+{ "statuses": ["verified"], "since": "2026-11-01", "until": "2026-11-30",
+  "pointers": ["touch"], "modes": ["exercise"], "writers": ["3F6C-1A52-9B0E"] }
+```
+
+- `statuses`: `verified`, `rejected`, `unreviewed` lub `all`; brak = domyślny eksport treningowy (`verified` + `usable_for_training`, `training_ready: true`). `since`/`until`: daty `RRRR-MM-DD`, `until` włącznie z całym dniem. `writers`: kody uczestników (wielkość liter, myślniki i spacje ignorowane).
+- Archiwum budowane jest w pamięci – nic nie trafia na dysk serwera, a treść ani kody uczestników nie są logowane.
+- Próbki autorów, którzy **wycofali zgodę, są zawsze pomijane** (flaga `include_withdrawn` nie jest wystawiona), także przy `statuses: ["all"]`.
+- Każdy udany eksport zapisuje się w tabeli `export_events` (kto, kiedy, filtry, liczba próbek, `dataset_version`, `sha256`); podgląd i eksport z zerową liczbą próbek niczego nie zapisują. Wpisy tylko dopisujemy.
+- **Prywatność:** pobrane archiwum zawiera dane uczestników (pismo, `writer_id`). Przechowuj je wyłącznie na zaszyfrowanym dysku, zgodnie z treścią zgody, i nie umieszczaj w repozytorium.
+
 ### Kod uczestnika i postęp
 
 - **Kod uczestnika** to pierwsze 12 cyfr szesnastkowych `writer_id` (wyświetlane wielkimi literami jako `XXXX-XXXX-XXXX`). Jego pierwsze 8 znaków jest takie samo jak w dotychczasowym kodzie, więc wcześniejsze prośby o usunięcie danych nadal działają. Wyszukiwanie obejmuje tylko autorów z zapisaną i niewycofaną zgodą.
@@ -97,6 +112,9 @@ Wszystkie endpointy wymagają nagłówka `Authorization: Bearer <token>` (zob. �
 | `GET /api/review/samples` | lista próbek, najnowsze najpierw: `{ "total", "items": [...] }`; filtry: `expected_class_id`, `predicted_class_id`, `user_changed` (`true` – użytkownik zmienił ocenę AI, czyli jest `feedback` i `user_final_marked_correct` ≠ `ai_marked_correct`), `pointer_type`, `mode`, `status` (`unreviewed` obejmuje próbki bez `review`); stronicowanie `limit` (1–200, domyślnie 50) i `offset` | 200, 401, 404 panel wyłączony, 422 błędny parametr |
 | `GET /api/review/samples/{sample_id}` | pełny rekord (`submission` + `inference`, `feedback`, `review`), `received_at` i `history` (decyzje chronologicznie: `reviewer`, `created_at`, `review`) | 200, 401, 404 |
 | `POST /api/review/samples/{sample_id}` | decyzja `{ "status": "verified"\|"rejected"\|"unreviewed", "verified_class_id": int\|null, "usable_for_training": bool, "notes": string\|null }`; zwraca zapisane `review` | 200, 401, 404, 422 |
+| `POST /api/review/exports/preview` | podgląd eksportu dla filtrów (ciało jak niżej); zwraca `{ "samples", "writers", "classes", "training_ready", "warnings", "filters" }`; niczego nie zapisuje | 200, 401, 404, 422 błędny filtr, nieznany kod uczestnika lub brak próbek |
+| `POST /api/review/exports` | eksport zbioru: archiwum ZIP (`samples.jsonl` + `manifest.json`), nagłówek `Content-Disposition: attachment; filename="<dataset_version>.zip"`; zapisuje wpis w historii | 200, 401, 404, 422 jak wyżej (nic nie zapisano) |
+| `GET /api/review/exports` | historia eksportów, najnowsze najpierw: lista `{ "id", "reviewer", "created_at", "filters", "samples", "dataset_version", "sha256" }` | 200, 401, 404 |
 
 - Recenzent i `reviewed_at` ustawia serwer (z tokenu i zegara), klient ich nie wysyła. Złożony rekord przechodzi `validate_sample`, więc obowiązują reguły schematu: `rejected` i `unreviewed` wymagają `usable_for_training = false`, `unreviewed` wymaga `verified_class_id = null`, `verified` wymaga znanej klasy. Naruszenie = 422 `{"detail": ["opis", ...]}`.
 - Recenzja jest **zmienna**: każda decyzja nadpisuje `samples.review` i dopisuje wiersz do tabeli `review_events` (tylko dopisywanie; wiersze nie są zmieniane ani usuwane) w jednej transakcji. Endpointy recenzji nigdy nie zmieniają `submission`, `inference` ani `feedback`.
@@ -117,6 +135,7 @@ Schemat bazy zarządzany jest przez [Alembic](https://alembic.sqlalchemy.org) (`
 | `0001` | stan bazowy: tabela `samples` (z `inference` i `feedback`) |
 | `0002` | kolumna `samples.review` i tabela `review_events` |
 | `0003` | tabela `consents` (zapis zgód i ich wycofań po stronie serwera); uruchamia się sama przy starcie, istniejące próbki zostają, nie trzeba usuwać bazy |
+| `0004` | tabela `export_events` (historia eksportów z panelu); istniejące dane bez zmian |
 
 Nowa migracja po zmianie modeli w `db.py` (z katalogu `backend/`, z ustawionym `KANA_DATA_DIR`):
 

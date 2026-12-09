@@ -63,6 +63,20 @@ class ReviewEvent(Base):
     review: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
+class ExportEvent(Base):
+    """Append-only history of dataset exports (who, when, which filters, what came out)."""
+
+    __tablename__ = "export_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    reviewer: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    filters: Mapped[dict[str, Any]] = mapped_column(JSON)
+    sample_count: Mapped[int]
+    dataset_version: Mapped[str]
+    sha256: Mapped[str]
+
+
 class Consent(Base):
     """Proof of consent: one row per writer and version, changed only by withdrawal."""
 

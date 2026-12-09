@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from kana_ml.export import main as export_main
+from kana_ml.export import build_export, export, main as export_main
 from kana_ml.samples import load_samples
 from kana_ml.split import make_writer_split
 
@@ -16,7 +16,7 @@ BASE = json.loads((REPO / "shared" / "examples" / "submission.json").read_text(e
 
 
 def writer(n: int) -> str:
-    return f"00000000-0000-4000-9000-{n:012d}"
+    return f"{n:08x}-0000-4000-9000-{n:012d}"   # participant code: {n:08x}0000
 
 
 def sample(n: int, w: int, review: dict | None, day: int = 1, pointer: str = "mouse") -> dict:
@@ -193,3 +193,51 @@ def test_unreadable_source_and_bad_options_fail(tmp_path, db, capsys):
     assert export_main([str(db), "--out", str(tmp_path / "o4"), "--since", "yesterday"]) == 2
     assert not (tmp_path / "o1").exists()
     capsys.readouterr()
+
+
+def code(w: int) -> str:
+    return f"{w:08x}0000"
+
+
+def test_mode_filter(db, tmp_path):
+    first, second = sample(1, 1, verified()), sample(8, 1, verified(), day=8)
+    first["task"]["mode"], second["task"]["mode"] = "collection", "exercise"
+    path = make_db(tmp_path / "modes.sqlite3", [first, second])
+    _, manifest, out = run(path, tmp_path, "--mode", "exercise")
+    assert ids(out) == [8]
+    assert manifest["filters"]["mode"] == ["exercise"]
+    assert manifest["training_ready"] is True
+    _, manifest, out = run(path, tmp_path, "--force", "--mode", "collection,exercise")
+    assert ids(out) == [1, 8]
+    assert manifest["filters"]["mode"] == ["collection", "exercise"]
+
+
+def test_writer_filter_normalizes_and_stays_training_ready(db, tmp_path):
+    shown = code(2).upper()
+    spaced = f"{shown[:4]} {shown[4:8]}-{shown[8:]}"
+    _, manifest, records = run(db, tmp_path, "--writer", spaced)
+    assert ids(records) == [5]
+    assert manifest["filters"]["writers"] == [code(2)]
+    assert manifest["training_ready"] is True
+    _, manifest, records = run(db, tmp_path, "--force", "--writer", code(2), "--writer", f"{code(1)},{code(2)}")
+    assert ids(records) == [1, 5]
+    assert manifest["filters"]["writers"] == [code(1), code(2)]
+
+
+def test_writer_filter_rejects_unknown_and_malformed_codes(db, tmp_path, capsys):
+    assert export_main([str(db), "--out", str(tmp_path / "o1"), "--writer", code(99)]) == 2
+    assert f"unknown writer code: {code(99)}" in capsys.readouterr().err
+    assert export_main([str(db), "--out", str(tmp_path / "o2"), "--writer", "xyz"]) == 2
+    assert "'xyz'" in capsys.readouterr().err
+    assert export_main([str(db), "--out", str(tmp_path / "o3"), "--mode", "quiz"]) == 2
+    assert not (tmp_path / "o1").exists()
+    with pytest.raises(ValueError, match="invalid writer code"):
+        build_export(db, writers=["0123"])
+
+
+def test_build_export_bytes_equal_written_file(db, tmp_path):
+    manifest = export(db, tmp_path / "out", writers=[code(1)])
+    payload, built = build_export(db, writers=[code(1)])
+    assert payload == (tmp_path / "out" / "samples.jsonl").read_bytes()
+    assert built["sha256"] == manifest["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert built["counts"] == manifest["counts"]

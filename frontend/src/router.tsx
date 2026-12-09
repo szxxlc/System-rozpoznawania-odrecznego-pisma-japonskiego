@@ -7,6 +7,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import ResultPage from './pages/ResultPage'
 import WritingPage from './pages/WritingPage'
 import ReviewDetail from './review/ReviewDetail'
+import ReviewExport from './review/ReviewExport'
 import ReviewLayout from './review/ReviewLayout'
 import ReviewList from './review/ReviewList'
 
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
         element: <ReviewLayout />,
         children: [
           { index: true, element: <ReviewList /> },
+          { path: 'export', element: <ReviewExport /> },
           { path: ':sampleId', element: <ReviewDetail /> },
         ],
       },

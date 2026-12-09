@@ -18,6 +18,7 @@ from kana_backend.consents import router as consents_router
 from kana_backend.db import create_db_engine, create_session_factory, run_migrations
 from kana_backend.frontend import mount_frontend
 from kana_backend.review import router as review_router
+from kana_backend.review_export import router as review_export_router
 from kana_backend.samples import router as samples_router
 from kana_backend.writers import router as writers_router
 
@@ -39,6 +40,7 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
     app = FastAPI(title="Kana backend", lifespan=lifespan)
     app.state.predictor = predictor
     app.state.reviewer_tokens = settings.reviewer_tokens
+    app.state.db_path = settings.db_path
     app.add_middleware(BodyLimitMiddleware, max_body_bytes=settings.max_body_bytes)
     app.add_middleware(
         CORSMiddleware,
@@ -46,6 +48,7 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type", "Authorization"],
         allow_credentials=False,
+        expose_headers=["Content-Disposition"],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -61,6 +64,7 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
     app.include_router(samples_router)
     app.include_router(consents_router)
     app.include_router(review_router)
+    app.include_router(review_export_router)
     app.include_router(writers_router)
     if settings.frontend_dist:  # last: its catch-all route must not shadow the API
         mount_frontend(app, settings.frontend_dist)
