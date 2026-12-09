@@ -6,7 +6,7 @@ writer_id for the next acceptance. Samples need a recorded, non-withdrawn consen
 """
 
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -24,6 +24,9 @@ UUID_PATTERN = load_schema()["$defs"]["uuid"]["pattern"]
 WriterId = Annotated[str, Field(pattern=UUID_PATTERN)]
 _aware_datetime = TypeAdapter(AwareDatetime)
 
+# Language of the consent text the participant accepted (proof of which text they read).
+ConsentLanguage = Literal["pl", "en"]
+
 
 class ConsentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -31,6 +34,7 @@ class ConsentRequest(BaseModel):
     writer_id: WriterId
     consent_version: Annotated[str, Field(min_length=1, max_length=32)]
     accepted_at: Annotated[str, Field(max_length=64)]
+    language: ConsentLanguage | None = None  # optional: older clients do not send it
 
     @field_validator("accepted_at")
     @classmethod
@@ -55,6 +59,7 @@ def _record(consent: Consent) -> dict[str, Any]:
         "writer_id": consent.writer_id,
         "consent_version": consent.consent_version,
         "accepted_at": consent.accepted_at,
+        "language": consent.language,
         "received_at": iso(consent.received_at),
         "withdrawn_at": iso(consent.withdrawn_at),
     }

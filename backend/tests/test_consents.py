@@ -58,6 +58,8 @@ def test_each_consent_version_has_its_own_record(bare_client, settings):
         {"writer_id": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"},
         {"consent_version": ""},
         {"consent_version": "x" * 33},
+        {"language": "de"},
+        {"language": ""},
         {"accepted_at": "2026-05-01T10:00:00"},
         {"accepted_at": "yesterday"},
         {"accepted_at": 5},
@@ -179,3 +181,45 @@ def test_resending_a_stored_sample_after_withdrawal_stays_idempotent(client, sub
 
     assert response.status_code == 200
     assert response.json() == {"sample_id": submission["sample_id"]}
+
+
+@pytest.mark.parametrize("language", ["pl", "en"])
+def test_language_of_the_accepted_text_is_stored_and_returned(bare_client, settings, language):
+    response = bare_client.post("/api/consents", json={**BODY, "language": language})
+
+    assert response.status_code == 201
+    assert response.json()["language"] == language
+    with sqlite3.connect(settings.db_path) as connection:
+        assert connection.execute("SELECT language FROM consents").fetchall() == [(language,)]
+
+
+def test_language_is_optional_and_null_when_absent(bare_client, settings):
+    response = bare_client.post("/api/consents", json=BODY)
+
+    assert response.status_code == 201
+    assert response.json()["language"] is None
+    with sqlite3.connect(settings.db_path) as connection:
+        assert connection.execute("SELECT language FROM consents").fetchall() == [(None,)]
+
+
+def test_new_consent_version_stores_its_own_language(bare_client, settings):
+    bare_client.post("/api/consents", json={**BODY, "language": "pl"})
+    response = bare_client.post(
+        "/api/consents", json={**BODY, "consent_version": "2", "language": "en"}
+    )
+
+    assert response.status_code == 201
+    with sqlite3.connect(settings.db_path) as connection:
+        rows = connection.execute(
+            "SELECT consent_version, language FROM consents ORDER BY consent_version"
+        ).fetchall()
+    assert rows == [("1", "pl"), ("2", "en")]
+
+
+def test_repeated_acceptance_keeps_the_first_language(bare_client):
+    bare_client.post("/api/consents", json={**BODY, "language": "pl"})
+
+    response = bare_client.post("/api/consents", json={**BODY, "language": "en"})
+
+    assert response.status_code == 200
+    assert response.json()["language"] == "pl"
