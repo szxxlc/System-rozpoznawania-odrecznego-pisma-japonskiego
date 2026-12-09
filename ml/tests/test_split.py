@@ -99,3 +99,47 @@ def test_manifest_roundtrip(tmp_path):
     assert loaded.rows == m.rows
     assert loaded.meta == m.meta
     assert loaded.labels()[m.rows[0].sample_id] == 46
+
+
+def test_manual_assignment_by_id_prefix():
+    data = dataset(4)
+    w = sorted({s["writer_id"] for s in data})
+    m = make_writer_split(data, label_source="expected", assign={w[1]: "val", w[2]: "test", w[3]: "test"})
+    check_writer_disjoint(m)
+    by_writer = {r.writer_id: r.split for r in m.rows}
+    assert by_writer == {w[0]: "train", w[1]: "val", w[2]: "test", w[3]: "test"}
+    assert m.meta["assignment"] == "manual"
+    assert m.meta["counts"]["test"]["writers"] == 2
+
+
+def test_manual_assignment_accepts_short_prefixes():
+    data = dataset(3)
+    for s in data:                                   # make the ids differ in their first characters
+        s["writer_id"] = s["writer_id"][-3:] + s["writer_id"]
+    w = sorted({s["writer_id"] for s in data})
+    m = make_writer_split(data, label_source="expected", assign={w[1][:5]: "val", w[2][:5]: "test"})
+    assert {r.writer_id: r.split for r in m.rows}[w[0]] == "train"
+
+
+@pytest.mark.parametrize("assign, message", [
+    ({"nope": "val"}, "matches 0"),
+    ({"00000000": "val"}, "matches 3"),
+    ({"00000000-0000-4000-9000-000000000001": "dev"}, "unknown split"),
+    ({"00000000-0000-4000-9000-000000000001": "val"}, "empty: test"),
+])
+def test_manual_assignment_errors(assign, message):
+    with pytest.raises(ValueError, match=message):
+        make_writer_split(dataset(3), label_source="expected", assign=assign)
+
+
+def test_split_cli_writes_manifest(tmp_path):
+    from kana_ml.split import main
+
+    src = tmp_path / "samples.jsonl"
+    src.write_text("\n".join(json.dumps(s, ensure_ascii=False) for s in dataset(3)), encoding="utf-8")
+    out = tmp_path / "split.json"
+    w = "00000000-0000-4000-9000-00000000000"
+    assert main([str(src), "--out", str(out), "--label-source", "expected",
+                 "--assign", f"{w}1=val", f"{w}2=test"]) == 0
+    m = Manifest.load(out)
+    assert m.meta["assignment"] == "manual" and len(m.ids("test")) == 5

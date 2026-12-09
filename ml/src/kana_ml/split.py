@@ -88,29 +88,15 @@ def _next_device(groups: dict[str, list[str]], taken: Counter[str]) -> str:
     return min(candidates, key=lambda d: (taken[d], -len(groups[d]), d))
 
 
-def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float, float] = (0.7, 0.15, 0.15),
-                      seed: int = 42, label_source: str = "verified") -> Manifest:
-    """Assign whole writers to splits so that each split gets roughly its share of samples."""
-    if label_source not in ("verified", "expected"):
-        raise ValueError("label_source must be 'verified' or 'expected'")
-    if abs(sum(ratios) - 1.0) > 1e-9 or any(r <= 0 for r in ratios):
-        raise ValueError("ratios must be positive and sum to 1")
-
-    labelled = [(s, lbl) for s in samples if (lbl := _label(s, label_source)) is not None]
-    by_writer: dict[str, list[tuple[dict[str, Any], int]]] = {}
-    for s, lbl in labelled:
-        by_writer.setdefault(s["writer_id"], []).append((s, lbl))
-    writers = sorted(by_writer)
-    if len(writers) < len(SPLITS):
-        raise ValueError(f"Need at least {len(SPLITS)} writers for a writer-disjoint split, got {len(writers)}")
-
+def _auto_assignment(writers: list[str], by_writer: dict[str, list[tuple[dict[str, Any], int]]],
+                     device: dict[str, str], ratios: tuple[float, float, float], seed: int,
+                     total: int) -> dict[str, str]:
+    writers = list(writers)
     random.Random(seed).shuffle(writers)
-    device = {w: _main_device(by_writer[w]) for w in writers}
     groups: dict[str, list[str]] = {}
     for w in writers:
         groups.setdefault(device[w], []).append(w)
 
-    total = len(labelled)
     # test and val are filled first (one writer at a time) until they reach their share; the rest is train
     assignment: dict[str, str] = {}
     for split, ratio, reserve in (("test", ratios[2], 2), ("val", ratios[1], 1)):
@@ -125,6 +111,57 @@ def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float,
     for group in groups.values():
         for w in group:
             assignment[w] = "train"
+    return assignment
+
+
+def _manual_assignment(writers: list[str], manual: dict[str, str]) -> dict[str, str]:
+    """Resolve a hand-made writer -> split mapping. Keys may be full writer ids or unique prefixes
+    (e.g. the first 8 characters shown in reports); writers not listed go to train."""
+    assignment: dict[str, str] = {}
+    for key, split in manual.items():
+        if split not in SPLITS:
+            raise ValueError(f"unknown split '{split}' for writer '{key}'; use one of {SPLITS}")
+        matches = [w for w in writers if w.startswith(key)]
+        if len(matches) != 1:
+            raise ValueError(f"writer '{key}' matches {len(matches)} writers in the data, expected exactly 1")
+        if matches[0] in assignment:
+            raise ValueError(f"writer '{key}' is listed twice")
+        assignment[matches[0]] = split
+    for w in writers:
+        assignment.setdefault(w, "train")
+    missing = [sp for sp in SPLITS if sp not in assignment.values()]
+    if missing:
+        raise ValueError(f"manual assignment leaves split(s) empty: {', '.join(missing)}")
+    return assignment
+
+
+def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float, float] = (0.7, 0.15, 0.15),
+                      seed: int = 42, label_source: str = "verified",
+                      assign: dict[str, str] | None = None) -> Manifest:
+    """Assign whole writers to splits so that each split gets roughly its share of samples.
+
+    With `assign` ({writer id or unique prefix: split}) the writers are placed by hand instead
+    (useful while there are only a few writers); unlisted writers go to train and `ratios` and
+    `seed` are only recorded."""
+    if label_source not in ("verified", "expected"):
+        raise ValueError("label_source must be 'verified' or 'expected'")
+    if abs(sum(ratios) - 1.0) > 1e-9 or any(r <= 0 for r in ratios):
+        raise ValueError("ratios must be positive and sum to 1")
+
+    labelled = [(s, lbl) for s in samples if (lbl := _label(s, label_source)) is not None]
+    by_writer: dict[str, list[tuple[dict[str, Any], int]]] = {}
+    for s, lbl in labelled:
+        by_writer.setdefault(s["writer_id"], []).append((s, lbl))
+    writers = sorted(by_writer)
+    if len(writers) < len(SPLITS):
+        raise ValueError(f"Need at least {len(SPLITS)} writers for a writer-disjoint split, got {len(writers)}")
+
+    device = {w: _main_device(by_writer[w]) for w in writers}
+    all_devices = set(device.values())
+    if assign is not None:
+        assignment = _manual_assignment(writers, assign)
+    else:
+        assignment = _auto_assignment(writers, by_writer, device, ratios, seed, len(labelled))
 
     rows = sorted(
         (ManifestRow(s["sample_id"], s["writer_id"], lbl, s["device"]["pointer_type"], assignment[s["writer_id"]])
@@ -134,7 +171,6 @@ def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float,
     writers_per_split = Counter(assignment.values())
     warnings = [f"split '{sp}' has only {writers_per_split[sp]} writer(s)"
                 for sp in SPLITS if writers_per_split[sp] < MIN_WRITERS_PER_SPLIT]
-    all_devices = set(groups)
     for sp in SPLITS:
         missing = all_devices - {device[w] for w, s in assignment.items() if s == sp}
         if missing:
@@ -151,6 +187,7 @@ def make_writer_split(samples: list[dict[str, Any]], ratios: tuple[float, float,
         "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "seed": seed,
         "ratios": dict(zip(SPLITS, ratios)),
+        "assignment": "manual" if assign is not None else "auto",
         "label_source": label_source,
         "class_set_versions": class_sets,
         "dataset_fingerprint": hashlib.sha256("\n".join(r.sample_id for r in rows).encode()).hexdigest()[:12],
@@ -169,3 +206,37 @@ def check_writer_disjoint(manifest: Manifest) -> None:
     for r in manifest.rows:
         if seen.setdefault(r.writer_id, r.split) != r.split:
             raise AssertionError(f"writer {r.writer_id} appears in '{seen[r.writer_id]}' and '{r.split}'")
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    from kana_ml.samples import load_samples
+
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source", help="backend SQLite file, export directory or .jsonl file")
+    parser.add_argument("--out", required=True, help="where to save the manifest JSON")
+    parser.add_argument("--label-source", choices=("verified", "expected"), default="verified")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--assign", nargs="+", metavar="WRITER=SPLIT",
+                        help="place writers by hand (writer id or unique prefix); unlisted writers go to train")
+    args = parser.parse_args(argv)
+
+    assign = None
+    if args.assign:
+        pairs = [a.split("=", 1) for a in args.assign]
+        if any(len(p) != 2 for p in pairs):
+            parser.error("--assign expects WRITER=SPLIT pairs")
+        assign = dict(pairs)
+    manifest = make_writer_split(load_samples(args.source).samples, seed=args.seed,
+                                 label_source=args.label_source, assign=assign)
+    path = manifest.save(args.out)
+    print(json.dumps(manifest.meta["counts"], indent=2))
+    for w in manifest.warnings:
+        print(f"WARNING: {w}")
+    print(f"saved {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
