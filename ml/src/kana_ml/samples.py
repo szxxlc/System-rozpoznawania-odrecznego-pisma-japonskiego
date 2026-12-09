@@ -65,13 +65,26 @@ def plain_source(source: str | Path) -> Iterator[Path]:
         yield plain
 
 
+def _withdrawn(conn: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in conn.execute("SELECT DISTINCT writer_id FROM consents WHERE withdrawn_at IS NOT NULL")}
+
+
 def withdrawn_writers(path: str | Path) -> set[str]:
     """`writer_id`s whose consent was withdrawn (backend `consents` table, opened read-only).
 
     Only meaningful for a plain SQLite file; withdrawal is final for the writer."""
     with closing(_connect_ro(Path(path))) as conn:
-        rows = conn.execute("SELECT DISTINCT writer_id FROM consents WHERE withdrawn_at IS NOT NULL")
-        return {row[0] for row in rows}
+        return _withdrawn(conn)
+
+
+def load_sqlite_snapshot(path: str | Path) -> tuple[LoadResult, set[str]]:
+    """Validated samples and withdrawn writers read in ONE read-only transaction, so both come from
+    the same snapshot even while the backend keeps writing (WAL). Plain SQLite file only."""
+    with closing(_connect_ro(Path(path))) as conn:
+        conn.execute("BEGIN")
+        records = list(_iter_sqlite_conn(conn))
+        withdrawn = _withdrawn(conn)
+    return validate_records(records), withdrawn
 
 
 def load_samples(source: str | Path) -> LoadResult:
@@ -135,12 +148,16 @@ def _connect_ro(path: Path) -> sqlite3.Connection:
 def _iter_sqlite(path: Path) -> Iterator[Record]:
     """Read the backend database without modifying it (opened in read-only mode)."""
     with closing(_connect_ro(path)) as conn:
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(samples)")}
-        optional = [c for c in ("inference", "feedback", "review") if c in columns]
-        query = f"SELECT submission{''.join(', ' + c for c in optional)} FROM samples ORDER BY rowid"
-        for row in conn.execute(query):
-            record = json.loads(row[0])
-            for name, value in zip(optional, row[1:]):
-                if value is not None:
-                    record[name] = json.loads(value)
-            yield record
+        yield from _iter_sqlite_conn(conn)
+
+
+def _iter_sqlite_conn(conn: sqlite3.Connection) -> Iterator[Record]:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(samples)")}
+    optional = [c for c in ("inference", "feedback", "review") if c in columns]
+    query = f"SELECT submission{''.join(', ' + c for c in optional)} FROM samples ORDER BY rowid"
+    for row in conn.execute(query):
+        record = json.loads(row[0])
+        for name, value in zip(optional, row[1:]):
+            if value is not None:
+                record[name] = json.loads(value)
+        yield record
