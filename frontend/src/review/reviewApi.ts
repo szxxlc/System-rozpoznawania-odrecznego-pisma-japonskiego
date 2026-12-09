@@ -121,12 +121,35 @@ async function reviewFetch<T>(
   return { ok: false, kind: 'server' }
 }
 
-export function listSamples(token: string, filters: Filters, offset = 0): Promise<ReviewResult<ReviewList>> {
+/** Filters and ordering of the quick review queue (the list page does not use them). */
+export type QueueFilters = { mode?: string; pointer_type?: string; writer?: string }
+type ListParams = Filters & QueueFilters & { sort?: 'newest' | 'class' }
+const LIST_KEYS = [...FILTER_KEYS, 'writer', 'sort'] as const
+
+const filterQuery = (params: ListParams) => {
   const query = new URLSearchParams()
-  for (const key of FILTER_KEYS) if (filters[key]) query.set(key, filters[key])
+  for (const key of LIST_KEYS) if (params[key]) query.set(key, params[key])
+  return query
+}
+
+export function listSamples(token: string, filters: ListParams, offset = 0): Promise<ReviewResult<ReviewList>> {
+  const query = filterQuery(filters)
   query.set('limit', String(PAGE_SIZE))
   query.set('offset', String(offset))
   return reviewFetch(token, `/api/review/samples?${query}`)
+}
+
+/** The quick review queue: unreviewed samples, grouped by the expected character (kana order). */
+export const listQueue = (token: string, filters: QueueFilters, offset = 0) =>
+  listSamples(token, { ...filters, status: 'unreviewed', sort: 'class' }, offset)
+
+export type QueueGroup = { expected_class_id: number; count: number }
+
+export function listQueueGroups(
+  token: string,
+  filters: QueueFilters,
+): Promise<ReviewResult<{ groups: QueueGroup[]; total: number }>> {
+  return reviewFetch(token, `/api/review/queue/groups?${filterQuery({ ...filters, status: 'unreviewed' })}`)
 }
 
 export function getSample(token: string, sampleId: string): Promise<ReviewResult<ReviewDetail>> {
@@ -143,6 +166,14 @@ export function decide(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(decision),
   })
+}
+
+/** Undoing a decision is a regular decision that puts the sample back in the unreviewed queue. */
+export const UNREVIEWED_DECISION: ReviewDecision = {
+  status: 'unreviewed',
+  verified_class_id: null,
+  usable_for_training: false,
+  notes: null,
 }
 
 export type ExportStatus = ReviewStatus | 'all'

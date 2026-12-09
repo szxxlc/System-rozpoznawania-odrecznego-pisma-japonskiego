@@ -64,6 +64,7 @@ export default function ReviewLayout() {
       <nav aria-label="Panel recenzji" className="flex gap-4">
         {[
           ['/review', 'Próbki', true],
+          ['/review/quick', 'Szybka weryfikacja', false],
           ['/review/export', 'Eksport danych', false],
         ].map(([to, label, end]) => (
           <NavLink key={String(to)} to={String(to)} end={Boolean(end)} className={({ isActive }) => (isActive ? 'font-bold underline' : 'underline')}>

@@ -11,6 +11,9 @@ function fakeContext() {
     moveTo: record('moveTo'),
     lineTo: record('lineTo'),
     stroke: record('stroke'),
+    closePath: record('closePath'),
+    fill: record('fill'),
+    fillText: record('fillText'),
   } as unknown as CanvasRenderingContext2D
   return { ctx, calls, of: (name: string) => calls.filter((c) => c[0] === name).map((c) => c.slice(1)) }
 }
@@ -64,5 +67,27 @@ describe('renderStrokes', () => {
 
     expect(of('clearRect')).toHaveLength(1)
     expect(of('beginPath')).toHaveLength(0)
+  })
+
+  it('annotates finished strokes with colours, numbers and arrows', () => {
+    const { ctx, of } = fakeContext()
+    renderStrokes(ctx, strokes, { dpr: 1, size: 100, annotate: true })
+
+    expect(of('fillText').map(([text]) => text)).toEqual(['1', '2'])
+    expect(of('fill')).toHaveLength(2) // an arrow head per stroke
+    expect((ctx as unknown as { strokeStyle: string }).strokeStyle).not.toBe('#0f172a')
+  })
+
+  it('draws a plain ink trace by default', () => {
+    const { ctx, of } = fakeContext()
+    renderStrokes(ctx, strokes, { dpr: 1, size: 100 })
+    expect(of('fillText')).toEqual([])
+  })
+
+  it('skips the arrow of a stroke that is too short to have a direction', () => {
+    const { ctx, of } = fakeContext()
+    renderStrokes(ctx, [{ points: [p(10, 10, 0)] }], { dpr: 1, size: 100, annotate: true })
+    expect(of('fill')).toEqual([])
+    expect(of('fillText')).toHaveLength(1)
   })
 })
