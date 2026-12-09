@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { KanaClass } from '../classes'
 import { drawClass } from '../draw'
+import { useT } from '../i18n/context'
 import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanvas'
 import { buildSample } from '../sample'
 import { getSessionId } from '../session'
-import { errorMessages, useSampleSubmission } from '../useSampleSubmission'
+import { useSampleSubmission } from '../useSampleSubmission'
 import { generateUuid } from '../writer'
 import type { ResultState } from './ResultPage'
 
@@ -14,6 +15,7 @@ const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium ho
 
 /** Exercise: one character at a time, written from memory (no reference glyph), then the AI result. */
 export default function WritingPage() {
+  const { t } = useT()
   const navigate = useNavigate()
   const [kanaClass, setKanaClass] = useState<KanaClass>(() => drawClass(null))
   // Changing the key remounts the canvas: every sample gets a fresh recorder and clear count.
@@ -53,9 +55,9 @@ export default function WritingPage() {
   }
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">Napisz znak z pamięci</h1>
+      <h1 className="text-2xl font-bold">{t.writing.title}</h1>
       <p>
-        <span className="sr-only">Napisz znak: </span>
+        <span className="sr-only">{t.common.writeCharacter}</span>
         <span className="text-5xl font-bold">{kanaClass.romaji}</span>{' '}
         <span className="text-slate-700">({kanaClass.script})</span>
       </p>
@@ -67,7 +69,7 @@ export default function WritingPage() {
       </div>
       {error && (
         <p role="alert" className="font-medium text-red-700">
-          {errorMessages[error]}
+          {t.errors[error]}
         </p>
       )}
       <div className="flex gap-3">
@@ -77,10 +79,10 @@ export default function WritingPage() {
           disabled={!drawing || drawing.strokes.length === 0 || sending}
           className="rounded-xl bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:opacity-50"
         >
-          {sending ? 'Wysyłanie…' : 'Wyślij'}
+          {sending ? t.common.sending : t.common.send}
         </button>
         <button type="button" onClick={nextTask} disabled={sending} className={buttonClass}>
-          Pomiń znak
+          {t.writing.skip}
         </button>
       </div>
     </section>
@@ -89,13 +91,18 @@ export default function WritingPage() {
 
 // Development aid only: shows what was captured (also used by browser tests).
 function CaptureSummary({ drawing }: { drawing: Drawing }) {
+  const { t } = useT()
   const points = drawing.strokes.flatMap((s) => s.points)
   const pressure = points.at(-1)?.p
   return (
     <div className="mt-3 text-xs text-slate-600">
       <p>
-        Kreski: {drawing.strokes.length} · punkty: {points.length} · urządzenie: {drawing.pointerType ?? '—'} ·
-        nacisk: {pressure == null ? '—' : pressure.toFixed(2)}
+        {t.writing.captureSummary(
+          drawing.strokes.length,
+          points.length,
+          drawing.pointerType ? t.writing.pointerTypes[drawing.pointerType] : '—',
+          pressure == null ? '—' : pressure.toFixed(2),
+        )}
       </p>
       <pre hidden data-testid="drawing-json">
         {JSON.stringify(drawing)}

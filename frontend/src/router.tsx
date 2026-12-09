@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import Layout from './components/Layout'
 import RequireConsent from './components/RequireConsent'
+import FixedLanguage from './i18n/FixedLanguage'
 import CollectionPage from './pages/CollectionPage'
 import ConsentPage from './pages/ConsentPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -26,9 +27,14 @@ export const routes: RouteObject[] = [
         ],
       },
       // Reviewer panel: not linked from the navigation and protected by a token, not by consent.
+      // It stays Polish whatever the participant language is (shared components follow the pinned language).
       {
         path: '/review',
-        element: <ReviewLayout />,
+        element: (
+          <FixedLanguage lang="pl">
+            <ReviewLayout />
+          </FixedLanguage>
+        ),
         children: [
           { index: true, element: <ReviewList /> },
           { path: 'export', element: <ReviewExport /> },

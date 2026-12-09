@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import { useLocation, useNavigate } from 'react-router'
-import { postConsent, postConsentWithdrawal, postWriterLookup, type LookupResult } from '../api'
+import { postConsent, postConsentWithdrawal, postWriterLookup } from '../api'
 import ButtonLink from '../components/ButtonLink'
 import { consentFor, consentVersion } from '../consent'
-import { useLang } from '../i18n/context'
+import { useT } from '../i18n/context'
 import { formatCode, normalizeCode } from '../participantCode'
 import {
   acceptConsent,
@@ -16,20 +16,13 @@ import {
   type JapaneseLevel,
 } from '../writer'
 
-const handednessOptions: [Handedness | '', string][] = [
-  ['right', 'Prawą'],
-  ['left', 'Lewą'],
-  ['other', 'Inną'],
-  ['', 'Wolę nie podawać'],
-]
+const handednessKeys: Handedness[] = ['right', 'left', 'other']
+const levelKeys: JapaneseLevel[] = ['none', 'beginner', 'intermediate', 'advanced', 'native']
 
-const levelOptions: [JapaneseLevel | '', string][] = [
-  ['none', 'Wcale'],
-  ['beginner', 'Podstawowo'],
-  ['intermediate', 'Średnio'],
-  ['advanced', 'Zaawansowanie'],
-  ['native', 'Ojczysty'],
-  ['', 'Wolę nie podawać'],
+/** Option list for a RadioGroup: the labelled keys plus the shared "prefer not to say" (empty value). */
+const optionsFor = <T extends string>(keys: T[], labels: Record<T, string>, preferNotToSay: string): [T | '', string][] => [
+  ...keys.map((k): [T, string] => [k, labels[k]]),
+  ['', preferNotToSay],
 ]
 
 function RadioGroup<T extends string>({
@@ -71,53 +64,44 @@ function useTarget() {
 }
 
 // Router state `notice` explains why the writer landed here again (set when the server refused a withdrawn id).
-const withdrawnNotice = 'Zgoda dla tego identyfikatora została wycofana – udziel jej ponownie.'
-const withdrawalError = 'Nie udało się zapisać wycofania zgody – sprawdź połączenie i spróbuj ponownie.'
-
-const lookupErrors: Record<Exclude<LookupResult, { ok: true }>['kind'], string> = {
-  not_found: 'Nie znaleziono kodu, sprawdź go.',
-  ambiguous: 'Ten kod pasuje do więcej niż jednej osoby – napisz do nas, a wskażemy właściwy.',
-  invalid: 'Kod ma 12 znaków (cyfry 0-9 i litery A-F), np. 3F6C-1A52-9B0E.',
-  network: 'Nie udało się sprawdzić kodu – sprawdź połączenie i spróbuj ponownie.',
-  server: 'Nie udało się sprawdzić kodu – spróbuj ponownie za chwilę.',
-}
 
 /** "I already wrote before": checks a participant code and reports the found writer_id. */
 function CodeLookup({ foundId, onFound }: { foundId: string | null; onFound: (writerId: string) => void }) {
+  const { t } = useT()
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<keyof typeof t.consent.lookup.errors | null>(null)
   const [checking, setChecking] = useState(false)
 
   async function check() {
     const normalized = normalizeCode(code)
-    if (!normalized) return setError(lookupErrors.invalid)
+    if (!normalized) return setError('invalid')
     setChecking(true)
     setError(null)
     const result = await postWriterLookup(normalized)
     setChecking(false)
     if (result.ok) onFound(result.writerId)
-    else setError(lookupErrors[result.kind])
+    else setError(result.kind)
   }
 
   if (foundId) {
     return (
       <p role="status" className="rounded-xl bg-momo-green/30 p-3">
-        Znaleziono kod {formatCode(foundId)}. Zaakceptuj zgodę poniżej, żeby pisać dalej jako ta sama osoba.
+        {t.consent.lookup.found(formatCode(foundId))}
       </p>
     )
   }
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="font-medium underline">
-        Pisałeś(-aś) już wcześniej? Wpisz swój kod uczestnika
+        {t.consent.lookup.open}
       </button>
     )
   }
   return (
     <div className="space-y-2">
       <label htmlFor="participant-code" className="block font-medium">
-        Kod uczestnika
+        {t.consent.lookup.label}
       </label>
       <div className="flex flex-wrap gap-2">
         <input
@@ -141,11 +125,11 @@ function CodeLookup({ foundId, onFound }: { foundId: string | null; onFound: (wr
           disabled={checking}
           className="rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50"
         >
-          Sprawdź kod
+          {t.consent.lookup.check}
         </button>
       </div>
       <p id="participant-code-error" role="alert" className="font-medium text-red-700">
-        {error}
+        {error && t.consent.lookup.errors[error]}
       </p>
     </div>
   )
@@ -161,7 +145,7 @@ function ConsentForm() {
   const [level, setLevel] = useState<JapaneseLevel | ''>('')
 
   const [saving, setSaving] = useState(false)
-  const { lang } = useLang()
+  const { t, lang } = useT()
   const { participantText, checkboxLabel, startLabel } = consentFor(lang)
 
   async function submit(e: FormEvent) {
@@ -197,9 +181,21 @@ function ConsentForm() {
         <span>{checkboxLabel}</span>
       </label>
       <fieldset className="space-y-4">
-        <legend className="text-lg font-semibold">Pytania opcjonalne</legend>
-        <RadioGroup legend="Którą ręką piszesz?" name="handedness" options={handednessOptions} value={handedness} onChange={setHandedness} />
-        <RadioGroup legend="Jak dobrze znasz japoński?" name="japanese_level" options={levelOptions} value={level} onChange={setLevel} />
+        <legend className="text-lg font-semibold">{t.consent.optionalQuestions}</legend>
+        <RadioGroup
+          legend={t.consent.handednessLegend}
+          name="handedness"
+          options={optionsFor(handednessKeys, t.consent.handedness, t.consent.preferNotToSay)}
+          value={handedness}
+          onChange={setHandedness}
+        />
+        <RadioGroup
+          legend={t.consent.levelLegend}
+          name="japanese_level"
+          options={optionsFor(levelKeys, t.consent.level, t.consent.preferNotToSay)}
+          value={level}
+          onChange={setLevel}
+        />
       </fieldset>
       <button
         type="submit"
@@ -214,6 +210,7 @@ function ConsentForm() {
 }
 
 function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: string }) {
+  const { t } = useT()
   const target = useTarget()
   const [confirming, setConfirming] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -227,36 +224,33 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
   }
   return (
     <div className="space-y-4">
-      <p>Zgoda udzielona {new Date(acceptedAt).toLocaleDateString('pl-PL')} (wersja {consentVersion}).</p>
-      <p>
-        Kod uczestnika widzisz na dole strony. Podaj go w wiadomości, jeśli chcesz skorzystać ze swoich praw (np.
-        usunięcia próbek).
-      </p>
+      <p>{t.consent.givenOn(new Date(acceptedAt).toLocaleDateString(t.common.locale), consentVersion)}</p>
+      <p>{t.consent.codeInFooter}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <ButtonLink to={target}>Dalej</ButtonLink>
+        <ButtonLink to={target}>{t.consent.next}</ButtonLink>
         {confirming ? (
           <>
-            <span role="alert">Na pewno wycofać zgodę?</span>
+            <span role="alert">{t.consent.confirmWithdraw}</span>
             <button
               type="button"
               onClick={withdraw}
               className="rounded-xl bg-momo-pink px-4 py-2 font-medium text-slate-900 hover:opacity-80"
             >
-              Tak, wycofaj
+              {t.consent.yesWithdraw}
             </button>
             <button type="button" onClick={() => setConfirming(false)} className="rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50">
-              Anuluj
+              {t.consent.cancel}
             </button>
           </>
         ) : (
           <button type="button" onClick={() => setConfirming(true)} className="rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50">
-            Wycofaj zgodę
+            {t.consent.withdraw}
           </button>
         )}
       </div>
       {failed && (
         <p role="alert" className="font-medium text-red-700">
-          {withdrawalError}
+          {t.consent.withdrawalError}
         </p>
       )}
     </div>
@@ -264,21 +258,21 @@ function ConsentGiven({ writerId, acceptedAt }: { writerId: string; acceptedAt: 
 }
 
 export default function ConsentPage() {
+  const { t } = useT()
   const writer = useWriter()
   const valid = writer?.consent_version === consentVersion
   const notice = (useLocation().state as { notice?: unknown } | null)?.notice
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">Zgoda na udział w zbieraniu danych</h1>
+      <h1 className="text-2xl font-bold">{t.consent.title}</h1>
       {!isPersistent() && (
         <p role="status" className="rounded-xl bg-momo-pink/30 p-3">
-          Twoja przeglądarka nie pozwala zapamiętać zgody – po zamknięciu karty trzeba będzie zaakceptować ją
-          ponownie.
+          {t.consent.notPersistent}
         </p>
       )}
       {notice === 'withdrawn' && !valid && (
         <p role="status" className="rounded-xl bg-momo-pink/30 p-3">
-          {withdrawnNotice}
+          {t.consent.withdrawnNotice}
         </p>
       )}
       {valid && writer ? <ConsentGiven writerId={writer.writer_id} acceptedAt={writer.accepted_at} /> : <ConsentForm />}

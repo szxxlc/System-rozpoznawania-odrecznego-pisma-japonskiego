@@ -5,21 +5,17 @@ import CharacterTemplate from '../components/CharacterTemplate'
 import StrokeOrder from '../components/StrokeOrder'
 import { activeClasses, classById } from '../classes'
 import { parseRepetitions, planSeries, REPETITION_OPTIONS } from '../collection/plan'
-import { plural } from '../i18n/plural'
+import { useT } from '../i18n/context'
 import { clearProgress, loadProgress, saveProgress, type Progress } from '../collection/progress'
 import HandwritingCanvas, { type Drawing } from '../handwriting/HandwritingCanvas'
 import { buildSample } from '../sample'
 import { getSessionId } from '../session'
-import { errorMessages, useSampleSubmission } from '../useSampleSubmission'
+import { useSampleSubmission } from '../useSampleSubmission'
 import { generateUuid, getWriter } from '../writer'
 
 const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
 const primaryButtonClass =
   'rounded-xl bg-slate-900 px-5 py-2.5 font-medium text-white hover:bg-slate-700 disabled:opacity-50'
-
-const CHARACTER_FORMS = { one: 'znak', few: 'znaki', many: 'znaków' }
-// After "z" (out of N): genitive.
-const TOTAL_FORMS = { one: 'znaku', few: 'znaków', many: 'znaków' }
 
 type Summary = { saved: number; skipped: number }
 
@@ -49,6 +45,7 @@ async function loadWrittenClasses(): Promise<Set<number> | null> {
 
 /** Collection series: every character once per round, in random order, with progress kept between visits. */
 export default function CollectionPage() {
+  const { t } = useT()
   const [searchParams] = useSearchParams()
   const [repetitions, setRepetitions] = useState(() => parseRepetitions(searchParams.get('powtorzenia')))
   // The series being written or paused; null when there is none. Persisted after every step.
@@ -103,13 +100,12 @@ export default function CollectionPage() {
   if (summary) {
     return (
       <section className="space-y-4">
-        <h1 className="text-2xl font-bold">Seria zakończona</h1>
+        <h1 className="text-2xl font-bold">{t.collection.summaryTitle}</h1>
         <p>
-          Dziękujemy! Zapisano {summary.saved} {plural('pl', summary.saved, CHARACTER_FORMS)}, pominięto {summary.skipped}{' '}
-          {plural('pl', summary.skipped, CHARACTER_FORMS)}.
+          {t.collection.summary(summary.saved, summary.skipped)}
         </p>
         <button type="button" onClick={() => setSummary(null)} className={primaryButtonClass}>
-          Nowa seria
+          {t.collection.newSeries}
         </button>
       </section>
     )
@@ -130,29 +126,24 @@ export default function CollectionPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">Zbieranie danych</h1>
-      <p>
-        Zobaczysz po kolei każdy znak kana razem z wzorcem – przepisz go, kopiując wzorzec. Każdy znak zapisuje się
-        od razu po kliknięciu „Wyślij”, więc możesz przerwać serię i wrócić do niej później.
-      </p>
+      <h1 className="text-2xl font-bold">{t.collection.title}</h1>
+      <p>{t.collection.intro}</p>
       {written && (
-        <p>
-          Masz już {written.size} z {activeClasses.length} {plural('pl', activeClasses.length, TOTAL_FORMS)}.
-        </p>
+        <p>{t.collection.alreadyHave(written.size, activeClasses.length)}</p>
       )}
       {progress ? (
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => setRunning(true)} className={primaryButtonClass}>
-            Kontynuuj serię ({progress.index} / {progress.plan.length})
+            {t.collection.continueSeries(progress.index, progress.plan.length)}
           </button>
           <button type="button" onClick={restart} className={buttonClass}>
-            Zacznij od nowa
+            {t.collection.restart}
           </button>
         </div>
       ) : (
         <div className="space-y-4">
           <label className="block">
-            <span className="mr-2 font-medium">Liczba powtórzeń</span>
+            <span className="mr-2 font-medium">{t.collection.repetitions}</span>
             <select
               value={repetitions}
               onChange={(e) => setRepetitions(Number(e.target.value))}
@@ -167,7 +158,7 @@ export default function CollectionPage() {
           </label>
           <div>
             <button type="button" onClick={start} className={primaryButtonClass}>
-              Zaczynam
+              {t.collection.start}
             </button>
           </div>
         </div>
@@ -186,6 +177,7 @@ type SeriesProps = {
 
 /** One character of the series; remounted (keyed by the position) so every sample starts clean. */
 function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: SeriesProps) {
+  const { t } = useT()
   const kanaClass = classById(progress.plan[progress.index])
   const [drawing, setDrawing] = useState<Drawing | null>(null)
   const { sending, error, submit, discardBody } = useSampleSubmission()
@@ -221,20 +213,20 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">Przepisz znak</h1>
+      <h1 className="text-2xl font-bold">{t.collection.copyTitle}</h1>
       <div>
         <progress
           value={progress.index}
           max={progress.plan.length}
-          aria-label="Postęp serii"
+          aria-label={t.collection.progressAria}
           className="momo-progress"
         />
         <p className="text-sm text-slate-700">
-          Znak {progress.index + 1} / {progress.plan.length}
+          {t.collection.position(progress.index + 1, progress.plan.length)}
         </p>
       </div>
       <p>
-        <span className="sr-only">Napisz znak: </span>
+        <span className="sr-only">{t.common.writeCharacter}</span>
         <span className="text-5xl font-bold">{kanaClass.romaji}</span>{' '}
         <span className="text-slate-700">({kanaClass.script})</span>
       </p>
@@ -245,7 +237,7 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
         </div>
       </div>
       <button type="button" aria-pressed={showStrokes} onClick={handleToggleStrokes} className={buttonClass}>
-        {showStrokes ? 'Ukryj kolejność kresek' : 'Pokaż kolejność kresek'}
+        {showStrokes ? t.collection.hideStrokes : t.collection.showStrokes}
       </button>
       {showStrokes && (
         <div>
@@ -254,7 +246,7 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
       )}
       {error && (
         <p role="alert" className="font-medium text-red-700">
-          {errorMessages[error]}
+          {t.errors[error]}
         </p>
       )}
       <div className="flex flex-wrap gap-3">
@@ -264,13 +256,13 @@ function Series({ progress, showStrokes, onToggleStrokes, onAdvance, onPause }: 
           disabled={!drawing || drawing.strokes.length === 0 || sending}
           className={primaryButtonClass}
         >
-          {sending ? 'Wysyłanie…' : 'Wyślij'}
+          {sending ? t.common.sending : t.common.send}
         </button>
         <button type="button" onClick={() => onAdvance(false)} disabled={sending} className={buttonClass}>
-          Pomiń
+          {t.common.skip}
         </button>
         <button type="button" onClick={onPause} disabled={sending} className={buttonClass}>
-          Przerwij
+          {t.collection.pause}
         </button>
       </div>
     </section>
