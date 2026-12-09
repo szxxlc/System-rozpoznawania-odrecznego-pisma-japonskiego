@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import HandwritingCanvas, { type Drawing } from './HandwritingCanvas'
+import { renderIn } from '../test-helpers'
 
 const pointer = (extra: PointerEventInit = {}): PointerEventInit => ({
   pointerId: 1,
@@ -16,7 +17,7 @@ const pointer = (extra: PointerEventInit = {}): PointerEventInit => ({
 
 function setup() {
   const onChange = vi.fn<(d: Drawing) => void>()
-  render(<HandwritingCanvas onChange={onChange} />)
+  renderIn(<HandwritingCanvas onChange={onChange} />)
   const canvas = screen.getByLabelText('Pole do pisania znaku')
   const last = () => onChange.mock.lastCall![0]
   return { canvas, onChange, last }

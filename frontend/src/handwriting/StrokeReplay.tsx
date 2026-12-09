@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { useT } from '../i18n/context'
 import { renderStrokes } from './renderStrokes'
 import type { Stroke } from './strokeRecorder'
 import type { HandwritingSample } from '../types/sample'
@@ -19,8 +20,9 @@ type Props = {
   annotated?: boolean
 }
 
-/** Read-only view of a recorded sample; "Odtwórz" replays the strokes in their real timing. */
+/** Read-only view of a recorded sample; the replay button replays the strokes in their real timing. */
 export default function StrokeReplay({ strokes, canvas, autoPlay = false, replayKey = 0, speed = 1, annotated = false }: Props) {
+  const { t } = useT()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frame = useRef<number | null>(null)
   const speedRef = useRef(speed)
@@ -84,7 +86,7 @@ export default function StrokeReplay({ strokes, canvas, autoPlay = false, replay
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label="Zapis próbki"
+        aria-label={t.common.sampleReplayAria}
         className="rounded-2xl bg-white shadow"
         style={{ width: DISPLAY_SIZE, height: DISPLAY_SIZE }}
       />
@@ -93,7 +95,7 @@ export default function StrokeReplay({ strokes, canvas, autoPlay = false, replay
         onClick={replay}
         className="mt-3 rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50"
       >
-        Odtwórz
+        {t.common.replay}
       </button>
     </div>
   )

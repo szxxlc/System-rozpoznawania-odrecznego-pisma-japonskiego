@@ -1,10 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderAt } from '../test-helpers'
 import { classes } from '../classes'
-import { routes } from '../router'
 import type { ReviewDetail, ReviewItem } from './reviewApi'
 
 const idOf = (character: string) => classes.find((c) => c.character === character)!.id
@@ -68,10 +66,6 @@ function mockApi(handler: Handler) {
   vi.stubGlobal('fetch', fn)
   const calls = () => fn.mock.calls.filter(([url]) => url !== '/api/health') as unknown as [string, RequestInit?][]
   return { calls }
-}
-
-function renderAt(path: string) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
 }
 
 const login = async (user: ReturnType<typeof userEvent.setup>, token = 'secret') => {

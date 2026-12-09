@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { consentVersion } from './consent'
+import { isLang, type Lang } from './i18n/language'
 import type { HandwritingSample } from './types/sample'
 
 export type WriterInfo = Required<NonNullable<HandwritingSample['writer_info']>>
@@ -10,6 +11,8 @@ export type Writer = {
   writer_id: string
   consent_version: string
   accepted_at: string
+  // Language of the consent text shown when it was accepted (absent on records saved before it was kept).
+  consent_language?: Lang
   // True once the server confirmed this consent (POST /api/consents); records saved earlier lack it.
   consent_recorded: boolean
   writer_info: WriterInfo | null
@@ -38,7 +41,11 @@ function read(): Writer | null {
       try {
         const parsed = JSON.parse(raw)
         if (parsed && typeof parsed.writer_id === 'string' && typeof parsed.consent_version === 'string') {
-          value = { ...parsed, consent_recorded: parsed.consent_recorded === true } as Writer
+          value = {
+            ...parsed,
+            consent_recorded: parsed.consent_recorded === true,
+            consent_language: isLang(parsed.consent_language) ? parsed.consent_language : undefined,
+          } as Writer
         }
       } catch {
         // corrupt value: treat as none
@@ -87,12 +94,16 @@ export function isPersistent(): boolean {
   return persistent
 }
 
-/** Accepts the consent on this device; `writerId` continues as a writer found by participant code. */
-export function acceptConsent(writerInfo: WriterInfo | null, writerId?: string): Writer {
+/**
+ * Accepts the consent on this device in the language of the text the participant saw; `writerId` continues as a
+ * writer found by participant code.
+ */
+export function acceptConsent(writerInfo: WriterInfo | null, language: Lang, writerId?: string): Writer {
   const writer: Writer = {
     writer_id: writerId ?? getWriter()?.writer_id ?? generateUuid(),
     consent_version: consentVersion,
     accepted_at: new Date().toISOString(),
+    consent_language: language,
     consent_recorded: false,
     writer_info: writerInfo,
   }

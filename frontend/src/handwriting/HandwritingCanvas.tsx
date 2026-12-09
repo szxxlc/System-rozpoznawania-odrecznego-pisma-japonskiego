@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useT } from '../i18n/context'
 import type { HandwritingSample } from '../types/sample'
 import { renderStrokes } from './renderStrokes'
 import {
@@ -44,6 +45,7 @@ function moveEvents(e: PointerEvent): PointerEvent[] {
 }
 
 export default function HandwritingCanvas({ onChange }: { onChange?: (drawing: Drawing) => void }) {
+  const { t } = useT()
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const recorder = useRef<RecorderState>(initialState)
@@ -146,7 +148,7 @@ export default function HandwritingCanvas({ onChange }: { onChange?: (drawing: D
     <div ref={wrapperRef} className="w-full" style={{ maxWidth: MAX_CSS_SIZE }}>
       <canvas
         ref={canvasRef}
-        aria-label="Pole do pisania znaku"
+        aria-label={t.common.writingAreaAria}
         role="img"
         className="touch-none select-none rounded-2xl bg-white shadow"
         style={{ width: cssSize, height: cssSize, WebkitTouchCallout: 'none' }}
@@ -162,7 +164,7 @@ export default function HandwritingCanvas({ onChange }: { onChange?: (drawing: D
         onClick={handleClear}
         className="mt-3 rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50"
       >
-        Wyczyść
+        {t.common.clear}
       </button>
     </div>
   )

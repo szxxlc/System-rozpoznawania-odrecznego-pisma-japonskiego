@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { createMemoryRouter } from 'react-router'
+import type { ReactElement } from 'react'
+import { createMemoryRouter, type InitialEntry } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
+import { dictionaries } from './i18n/context'
+import LanguageProvider from './i18n/LanguageProvider'
+import { storeLanguage, type Lang } from './i18n/language'
 import { routes } from './router'
 
 // Shared by the page tests: pointer events on the canvas, a fetch mock and the router.
@@ -16,12 +20,26 @@ export const pointer = (extra: PointerEventInit = {}): PointerEventInit => ({
   ...extra,
 })
 
-export function renderAt(path: string) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+// The tests default to Polish; pass `lang` to start the app in another language.
+export function renderAt(entry: InitialEntry, lang: Lang = 'pl') {
+  storeLanguage(lang)
+  render(
+    <LanguageProvider>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />
+    </LanguageProvider>,
+  )
 }
 
+// The provider keeps <html lang> in step with the current language, so the label follows it.
+// Renders a single component under the language provider (the pages go through renderAt).
+export function renderIn(ui: ReactElement, lang: Lang = 'pl') {
+  storeLanguage(lang)
+  return render(ui, { wrapper: LanguageProvider })
+}
+
+// The provider keeps <html lang> in step with the current language, so the label follows it.
 export function drawStroke() {
-  const canvas = screen.getByLabelText('Pole do pisania znaku')
+  const canvas = screen.getByLabelText(dictionaries[document.documentElement.lang as Lang].common.writingAreaAria)
   fireEvent.pointerDown(canvas, pointer())
   fireEvent.pointerMove(canvas, pointer({ clientX: 90, clientY: 100 }))
   fireEvent.pointerUp(canvas, pointer({ clientX: 90, clientY: 100 }))

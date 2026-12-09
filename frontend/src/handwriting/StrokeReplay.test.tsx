@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HandwritingSample } from '../types/sample'
 import StrokeReplay from './StrokeReplay'
+import { renderIn } from '../test-helpers'
 
 const strokes: HandwritingSample['strokes'] = [
   {
@@ -31,7 +32,7 @@ describe('StrokeReplay', () => {
 
   it('draws the whole sample at once, scaled to the display size', () => {
     const { lineTo } = fakeContext()
-    render(<StrokeReplay strokes={strokes} canvas={canvas} />)
+    renderIn(<StrokeReplay strokes={strokes} canvas={canvas} />)
 
     expect(screen.getByRole('img', { name: 'Zapis próbki' })).toBeInTheDocument()
     expect(lineTo).toHaveBeenLastCalledWith(320, 320) // 180 px recorded -> 320 px displayed
@@ -42,7 +43,7 @@ describe('StrokeReplay', () => {
     const raf = vi.fn()
     vi.stubGlobal('requestAnimationFrame', raf)
     const { ctx } = fakeContext()
-    render(<StrokeReplay strokes={strokes} canvas={canvas} />)
+    renderIn(<StrokeReplay strokes={strokes} canvas={canvas} />)
     ctx.clearRect.mockClear()
 
     await userEvent.click(screen.getByRole('button', { name: 'Odtwórz' }))
@@ -59,7 +60,7 @@ describe('StrokeReplay', () => {
     vi.stubGlobal('cancelAnimationFrame', () => {})
     vi.spyOn(performance, 'now').mockReturnValue(1000)
     const { lineTo } = fakeContext()
-    render(<StrokeReplay strokes={strokes} canvas={canvas} />)
+    renderIn(<StrokeReplay strokes={strokes} canvas={canvas} />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Odtwórz' }))
     lineTo.mockClear()
@@ -79,7 +80,7 @@ describe('StrokeReplay', () => {
     vi.stubGlobal('cancelAnimationFrame', () => {})
     vi.spyOn(performance, 'now').mockReturnValue(1000)
     const { lineTo } = fakeContext()
-    const { rerender } = render(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay speed={4} />)
+    const { rerender } = renderIn(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay speed={4} />)
 
     expect(frames).toHaveLength(1)
     lineTo.mockClear()
@@ -99,7 +100,7 @@ describe('StrokeReplay', () => {
     vi.spyOn(performance, 'now').mockReturnValue(1000)
     const { ctx } = fakeContext()
     const withText = Object.assign(ctx, { fill: vi.fn(), fillText: vi.fn(), closePath: vi.fn() })
-    render(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay annotated />)
+    renderIn(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay annotated />)
 
     frames.shift()!(1050)
     expect(withText.fillText).not.toHaveBeenCalled() // plain ink while it is being drawn

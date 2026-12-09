@@ -1,19 +1,12 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { postConsent, postSample, type PostSampleResult } from './api'
+import type { Dict } from './i18n/pl'
 import type { HandwritingSample } from './types/sample'
 import { getWriter, setConsentRecorded, withdrawConsent, type Writer } from './writer'
 
-export const errorMessages = {
-  network: 'Nie udało się wysłać – sprawdź połączenie i spróbuj ponownie.',
-  too_large: 'Zapis jest za duży – wyczyść pole i napisz znak ponownie.',
-  invalid: 'Próbka ma niepoprawny format.',
-  conflict: 'Coś poszło nie tak po stronie serwera – spróbuj ponownie.',
-  no_consent: 'Nie udało się zapisać zgody – sprawdź połączenie i spróbuj ponownie.',
-  server: 'Coś poszło nie tak po stronie serwera – spróbuj ponownie.',
-} as const
-
-export type SubmissionError = keyof typeof errorMessages
+/** Error kinds shown to the user; the texts live in the dictionaries (`t.errors`), resolved at render time. */
+export type SubmissionError = keyof Dict['errors']
 
 type SendResult = PostSampleResult | { ok: false; kind: 'withdrawn' }
 

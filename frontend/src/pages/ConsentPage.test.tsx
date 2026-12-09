@@ -1,16 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
+import { renderAt } from '../test-helpers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '../router'
 import { consentVersion } from '../consent'
 import { formatCode } from '../participantCode'
 import { acceptConsent, getWriter, withdrawConsent } from '../writer'
 
-function renderAt(path: string, state?: unknown) {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [{ pathname: path, state }] })} />)
-}
+const renderWithState = (path: string, state?: unknown) => renderAt({ pathname: path, state })
 
 // Fetch mock answering every call with one status ('network' rejects); other calls (health check) fail.
 function mockFetch(status: number | 'network', urls = ['/api/consents', '/api/consents/withdraw']) {
@@ -64,7 +60,7 @@ describe('ConsentPage', () => {
 
   it('keeps the query string of the requested page through the consent', async () => {
     const user = userEvent.setup()
-    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/collect?powtorzenia=2'] })} />)
+    renderAt('/collect?powtorzenia=2')
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
 
@@ -73,16 +69,16 @@ describe('ConsentPage', () => {
   })
 
   it('keeps the query string on "Dalej" and drops a hash or a foreign path', () => {
-    acceptConsent({ handedness: null, japanese_level: null })
-    renderAt('/', { from: '/collect?powtorzenia=3#x' })
+    acceptConsent({ handedness: null, japanese_level: null }, 'pl')
+    renderWithState('/', { from: '/collect?powtorzenia=3#x' })
     expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect?powtorzenia=3')
   })
 
   it.each(['/result?x=1', '//evil.example/collect', 'https://evil.example/collect', '/collectx?a=1'])(
     'does not follow the target %s',
     (from) => {
-      acceptConsent({ handedness: null, japanese_level: null })
-      renderAt('/', { from })
+      acceptConsent({ handedness: null, japanese_level: null }, 'pl')
+      renderWithState('/', { from })
       expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect')
     },
   )
@@ -97,21 +93,21 @@ describe('ConsentPage', () => {
 
   it('falls back to /collect for an unknown or non-string target', async () => {
     const user = userEvent.setup()
-    renderAt('/', { from: '/result' })
+    renderWithState('/', { from: '/result' })
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
     expect(await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
   })
 
   it('sends "Dalej" to /collect when consent is valid and no page was requested', () => {
-    acceptConsent({ handedness: null, japanese_level: null })
+    acceptConsent({ handedness: null, japanese_level: null }, 'pl')
     renderAt('/')
     expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect')
   })
 
   it('sends "Dalej" to the requested mode when consent is already valid', () => {
-    acceptConsent({ handedness: null, japanese_level: null })
-    renderAt('/', { from: '/collect' })
+    acceptConsent({ handedness: null, japanese_level: null }, 'pl')
+    renderWithState('/', { from: '/collect' })
     expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect')
   })
 
@@ -144,7 +140,7 @@ describe('ConsentPage', () => {
   it('keeps the consent and shows an alert when the withdrawal cannot be saved', async () => {
     const user = userEvent.setup()
     mockFetch('network')
-    acceptConsent({ handedness: null, japanese_level: null })
+    acceptConsent({ handedness: null, japanese_level: null }, 'pl')
     renderAt('/')
     await user.click(screen.getByRole('button', { name: 'Wycofaj zgodę' }))
     await user.click(screen.getByRole('button', { name: 'Tak, wycofaj' }))
@@ -169,13 +165,27 @@ describe('ConsentPage', () => {
       writer_id: writer.writer_id,
       consent_version: consentVersion,
       accepted_at: writer.accepted_at,
+      language: 'pl',
     })
     expect(writer.consent_recorded).toBe(true)
   })
 
+  it('shows the English consent text and records its language', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockFetch(201)
+    renderAt('/', 'en')
+    expect(screen.getByText(/I am at least 18 years old/)).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Start' }))
+
+    await waitFor(() => expect(getWriter()?.consent_recorded).toBe(true))
+    expect(getWriter()?.consent_language).toBe('en')
+    expect(bodyOf(fetchMock, '/api/consents')).toMatchObject({ consent_version: consentVersion, language: 'en' })
+  })
+
   it('posts the new version when an older consent is accepted again, keeping the writer id', async () => {
     const user = userEvent.setup()
-    const old = acceptConsent(null)
+    const old = acceptConsent(null, 'pl')
     localStorage.setItem('momo.writer.v1', JSON.stringify({ ...old, consent_version: 'old' }))
     const fetchMock = mockFetch(201)
     renderAt('/')

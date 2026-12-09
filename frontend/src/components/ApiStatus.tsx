@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
 import { getHealth } from '../api'
+import { useT } from '../i18n/context'
 
 type Status = 'checking' | 'ok' | 'down'
 
-const LABELS: Record<Status, { text: string; className: string }> = {
-  checking: { text: 'API: sprawdzanie…', className: 'text-slate-500' },
-  ok: { text: 'API: połączono', className: 'text-green-700' },
-  down: { text: 'API: niedostępne', className: 'text-red-700' },
+const CLASS_NAMES: Record<Status, string> = {
+  checking: 'text-slate-500',
+  ok: 'text-green-700',
+  down: 'text-red-700',
 }
 
 export default function ApiStatus() {
+  const { t } = useT()
   const [status, setStatus] = useState<Status>('checking')
 
   useEffect(() => {
@@ -22,10 +24,9 @@ export default function ApiStatus() {
     }
   }, [])
 
-  const { text, className } = LABELS[status]
   return (
-    <p role="status" className={`text-sm ${className}`}>
-      {text}
+    <p role="status" className={`text-sm ${CLASS_NAMES[status]}`}>
+      {t.apiStatus[status]}
     </p>
   )
 }

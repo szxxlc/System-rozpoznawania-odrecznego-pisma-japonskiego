@@ -1,10 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderAt } from '../test-helpers'
 import { classes } from '../classes'
-import { routes } from '../router'
 import type { ReviewDetail, ReviewItem } from './reviewApi'
 
 const idOf = (character: string) => classes.find((c) => c.character === character)!.id
@@ -84,7 +82,7 @@ function mockServer(initial: ReviewItem[], postStatus = 200, postDetail?: string
 const three = () => [item('s1', A), item('s2', A), item('s3', KA)]
 
 function renderQuick() {
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/review/quick'] })} />)
+  renderAt('/review/quick')
 }
 
 const counter = (text: string) => screen.findByText(text)

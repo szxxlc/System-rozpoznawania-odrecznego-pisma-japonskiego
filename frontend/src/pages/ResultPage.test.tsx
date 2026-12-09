@@ -1,9 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '../router'
+import { renderAt } from '../test-helpers'
 import { acceptConsent, withdrawConsent } from '../writer'
 import type { ResultState } from './ResultPage'
 
@@ -57,14 +55,14 @@ const feedbackOk = (aiCorrect: boolean, userFinal: boolean): Reply => ({
 
 function renderResult(resultState: ResultState | null = state()) {
   const entry = { pathname: '/result', state: resultState }
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />)
+  renderAt(entry)
 }
 
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   withdrawConsent()
-  acceptConsent({ handedness: 'right', japanese_level: 'none' })
+  acceptConsent({ handedness: 'right', japanese_level: 'none' }, 'pl')
 })
 
 describe('ResultPage', () => {
