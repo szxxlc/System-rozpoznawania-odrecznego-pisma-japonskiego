@@ -43,14 +43,14 @@ describe('ConsentPage', () => {
     expect(start).toBeEnabled()
   })
 
-  it('stores optional answers and goes to /write', async () => {
+  it('stores optional answers and goes to /collect by default', async () => {
     const user = userEvent.setup()
     renderAt('/')
     await user.click(screen.getByRole('radio', { name: 'Lewą' }))
     await user.click(screen.getByRole('radio', { name: 'Średnio' }))
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
     expect(getWriter()?.writer_info).toEqual({ handedness: 'left', japanese_level: 'intermediate' })
   })
 
@@ -83,7 +83,7 @@ describe('ConsentPage', () => {
     (from) => {
       acceptConsent({ handedness: null, japanese_level: null })
       renderAt('/', { from })
-      expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/write')
+      expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect')
     },
   )
 
@@ -95,12 +95,18 @@ describe('ConsentPage', () => {
     expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
   })
 
-  it('falls back to /write for an unknown or non-string target', async () => {
+  it('falls back to /collect for an unknown or non-string target', async () => {
     const user = userEvent.setup()
     renderAt('/', { from: '/result' })
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
+  })
+
+  it('sends "Dalej" to /collect when consent is valid and no page was requested', () => {
+    acceptConsent({ handedness: null, japanese_level: null })
+    renderAt('/')
+    expect(screen.getByRole('link', { name: 'Dalej' })).toHaveAttribute('href', '/collect')
   })
 
   it('sends "Dalej" to the requested mode when consent is already valid', () => {
@@ -157,7 +163,7 @@ describe('ConsentPage', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
 
-    await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })
+    await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })
     const writer = getWriter()!
     expect(bodyOf(fetchMock, '/api/consents')).toEqual({
       writer_id: writer.writer_id,
@@ -176,7 +182,7 @@ describe('ConsentPage', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
 
-    await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })
+    await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })
     expect(bodyOf(fetchMock, '/api/consents')).toMatchObject({
       writer_id: old.writer_id,
       consent_version: consentVersion,
@@ -190,7 +196,7 @@ describe('ConsentPage', () => {
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
 
-    expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
     expect(getWriter()?.consent_recorded).toBe(false)
   })
 
@@ -256,7 +262,7 @@ describe('ConsentPage', () => {
       await user.click(screen.getByRole('checkbox'))
       await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
 
-      await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })
+      await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })
       expect(getWriter()?.writer_id).toBe(FOUND_ID)
       expect(bodyOf(fetchMock, '/api/consents')).toMatchObject({ writer_id: FOUND_ID })
     })
@@ -270,7 +276,7 @@ describe('ConsentPage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Nie znaleziono kodu, sprawdź go.')
       await user.click(screen.getByRole('checkbox'))
       await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-      await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })
+      await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })
       expect(getWriter()?.writer_id).not.toBe(FOUND_ID)
     })
 

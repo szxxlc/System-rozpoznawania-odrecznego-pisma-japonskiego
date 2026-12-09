@@ -128,7 +128,7 @@ Dwa tryby mają osobne ekrany:
 
 W ćwiczeniu znak jest losowany równomiernie spośród aktywnych klas, nigdy ten sam dwa razy z rzędu; „Pomiń znak” losuje inny znak bez wysyłania. Po udanym zapisie (201 lub 200) ćwiczenie przechodzi do `/result` ze stanem `{ sampleId, expectedClassId, mode, drawing }`; dalszy ciąg opisuje „Ekran wyniku”.
 
-Bez zgody oba adresy przekierowują na ekran zgody, po której aplikacja wraca do żądanej strony razem z parametrami zapytania (np. `/collect?powtorzenia=2`); dozwolone cele powrotu to tylko ścieżki `/write` i `/collect`, każdy inny trafia na `/write`, a fragment `#...` jest odrzucany.
+Bez zgody oba adresy przekierowują na ekran zgody, po której aplikacja wraca do żądanej strony razem z parametrami zapytania (np. `/collect?powtorzenia=2`); dozwolone cele powrotu to tylko ścieżki `/write` i `/collect`, brak celu lub każdy inny trafia na `/collect` (domyślny cel po zgodzie), a fragment `#...` jest odrzucany.
 
 **Składanie próbki** (`buildSample` w `src/sample.ts`, czysta funkcja):
 

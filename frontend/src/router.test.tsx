@@ -17,18 +17,17 @@ describe('routing', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('network')))
   })
 
-  it('goes from consent to the exercise and shows the result skeleton', async () => {
+  it('goes from consent to data collection, with the exercise still in the nav, and shows the result skeleton', async () => {
     const user = userEvent.setup()
     renderAt('/')
     expect(screen.getByRole('heading', { name: 'Zgoda na udział w zbieraniu danych' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Rozpoczynam' }))
-    expect(await screen.findByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('link', { name: 'Zbieranie danych' }))
-    await user.click(screen.getByRole('link', { name: 'Zbieranie danych' }))
-    expect(screen.getByRole('heading', { name: 'Zbieranie danych', level: 1 })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Ćwiczenie' }))
+    expect(screen.getByRole('heading', { name: 'Napisz znak z pamięci' })).toBeInTheDocument()
   })
 
   it('redirects /write, /collect and /result to consent without consent', () => {
