@@ -74,3 +74,105 @@ def save_sample_grid(samples: list[Record], path: str | Path, n: int = 24, colum
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return path
+
+
+# --- evaluation figures (no titles: captions are written in the report) ---------------------
+
+_INK, _INK2, _GRID = "#191919", "#666666", "#e6e6e6"
+_BLUES = ["#ffffff", "#84b9f3", "#1b64be", "#0e3d7e"]   # single-hue sequential ramp, light -> dark
+
+
+def plot_confusion(confusion: Any, characters: list[str], path: str | Path, boundary: int | None = 46) -> Path:
+    """Row-normalized confusion matrix; a line separates hiragana from katakana (ids < / >= boundary)."""
+    import numpy as np
+    from matplotlib.colors import LinearSegmentedColormap
+
+    _use_japanese_font()
+    cm = np.asarray(confusion, dtype=float)
+    rows = cm.sum(axis=1, keepdims=True)
+    cm = np.divide(cm, rows, out=np.zeros_like(cm), where=rows > 0)
+    n = len(characters)
+    fig, ax = plt.subplots(figsize=(13, 12))
+    im = ax.imshow(cm, cmap=LinearSegmentedColormap.from_list("blues", _BLUES), vmin=0, vmax=1)
+    ax.set_xticks(range(n), characters, fontsize=6.5, color=_INK2)
+    ax.set_yticks(range(n), characters, fontsize=6.5, color=_INK2)
+    if boundary is not None and 0 < boundary < n:
+        ax.axhline(boundary - 0.5, color=_INK2, lw=0.8)
+        ax.axvline(boundary - 0.5, color=_INK2, lw=0.8)
+    ax.set_xlabel("rozpoznany znak", color=_INK)
+    ax.set_ylabel("oczekiwany znak", color=_INK)
+    cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.01)
+    cb.set_label("udział próbek w wierszu", color=_INK)
+    fig.tight_layout()
+    return _save(fig, path)
+
+
+def plot_examples(samples: list[Record], y_true: Any, y_pred: Any, characters: list[str], path: str | Path,
+                  n_correct: int = 8, n_wrong: int = 16, columns: int = 8, seed: int = 7) -> Path:
+    """Grid of evaluated samples labelled 'expected → predicted': first correct ones, then errors.
+    Micro-strokes are removed, as the model sees them."""
+    import numpy as np
+
+    from kana_ml.cleaning import drop_short_strokes
+
+    _use_japanese_font()
+    y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
+    rng = np.random.default_rng(seed)
+    ok, bad = np.flatnonzero(y_pred == y_true), np.flatnonzero(y_pred != y_true)
+    pick = [*rng.choice(ok, min(n_correct, len(ok)), replace=False), *rng.choice(bad, min(n_wrong, len(bad)), replace=False)]
+    rows = max(1, -(-len(pick) // columns))
+    fig, axes = plt.subplots(rows, columns, figsize=(columns * 1.65, rows * 1.85), squeeze=False)
+    for ax in axes.flat:
+        ax.axis("off")
+    for ax, i in zip(axes.flat, pick):
+        ax.axis("on")
+        for stroke in drop_short_strokes(samples[i])["strokes"]:
+            ax.plot([p["x"] for p in stroke["points"]], [p["y"] for p in stroke["points"]],
+                    color=_INK, lw=2, solid_capstyle="round")
+        ax.invert_yaxis()
+        ax.set_aspect("equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_color(_GRID)
+        mark = "✓" if y_pred[i] == y_true[i] else "✗"
+        ax.set_xlabel(f"{characters[y_true[i]]} → {characters[y_pred[i]]}  {mark}", fontsize=12, color=_INK)
+    fig.tight_layout()
+    return _save(fig, path)
+
+
+def plot_learning_curves(histories: dict[str, dict[str, list[float]]], best_epochs: dict[str, int], path: str | Path
+                         ) -> Path:
+    """Train and validation accuracy per epoch as two panels (a) and (b) with a shared y scale."""
+    _use_japanese_font()
+    colors = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
+    longest = max(len(h["accuracy"]) for h in histories.values())
+    for ax, key, letter in zip(axes, ("accuracy", "val_accuracy"), ("(a)", "(b)")):
+        for (name, hist), color in zip(histories.items(), colors):
+            values = hist[key]
+            epochs = range(1, len(values) + 1)
+            ax.plot(epochs, values, color=color, lw=2, label=name)
+            ax.text(len(values) + 0.6, values[-1], name, color=_INK, va="center", fontsize=9)
+            best = best_epochs.get(name)
+            if best:
+                ax.plot(best, values[best - 1], "o", ms=8, color=color, mec="white", mew=2)
+        ax.text(0.0, 1.02, letter, transform=ax.transAxes, color=_INK, fontsize=11)
+        ax.set_xlabel("epoka", color=_INK)
+        ax.set_xlim(0, longest + 12)
+        ax.grid(axis="y", color=_GRID)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    axes[0].set_ylabel("dokładność (top-1)", color=_INK)
+    axes[0].set_ylim(0, 1)
+    axes[0].legend(frameon=False, loc="upper left", fontsize=9)
+    fig.tight_layout()
+    return _save(fig, path)
+
+
+def _save(fig: Any, path: str | Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=160, bbox_inches="tight")
+    plt.close(fig)
+    return path

@@ -152,6 +152,22 @@ Przy kilku autorach podział można ustalić ręcznie (id autora lub jego jednoz
   - `summary.json` – **czas treningu**, liczba epok, najlepsza epoka, wynik walidacyjny, liczba parametrów, wersje bibliotek i sprzęt,
   - `model.keras` – model z najlepszej epoki.
 
+## Ewaluacja
+
+`kana_ml.evaluate` to wspólna ewaluacja wszystkich modeli. Metryki liczone są z etykiet i prawdopodobieństw (`compute_metrics`), więc modele online i offline oceniane są tym samym kodem. Zapisany eksperyment ocenia się na wybranym zbiorze z manifestu:
+
+```bash
+.venv/Scripts/python -m kana_ml.evaluate ml/experiments/<eksperyment> <źródło> [--split test] [--manifest split.json] [--no-figures]
+```
+
+- **Metryki:** accuracy z 95% przedziałem ufności (Wilson), top-5, macro precision / recall / F1 (średnia po klasach obecnych w zbiorze), precision / recall / F1 dla każdej klasy, macierz pomyłek, najczęstsze pomyłki i liczba pomyłek między hiraganą a katakaną.
+- **Podział wyników:** osobno dla hiragany i katakany, dla każdego urządzenia (`pointer_type`) i dla każdego autora (początek pseudonimowego id).
+- **Czas predykcji:** preprocessing + model dla jednej próbki naraz, jak w aplikacji (mediana i p95 ze 100 próbek, po rozgrzewce). **Rozmiar modelu:** liczba parametrów i rozmiar pliku.
+- **Ograniczenia** zapisane jawnie: liczba ocenianych próbek, autorów i klas, liczba próbek i autorów w treningu, urządzenia, ostrzeżenia z manifestu (np. etykiety niezweryfikowane).
+- **Wyniki** trafiają do `<eksperyment>/evaluation-<split>/` (nigdy nie są nadpisywane): `metrics.json`, `per_class.csv`, `confusion.csv`, `predictions.csv` oraz, z matplotlib, `confusion.png` i `examples.png` (poprawne i błędne rozpoznania).
+- Rysunki **nie mają tytułów**: podpisy dopisuje się w raporcie (LaTeX). Krzywe uczenia: `kana_ml.plotting.plot_learning_curves`.
+- Zbiór testowy służy wyłącznie do końcowej oceny, nie do wyboru modelu ani hiperparametrów.
+
 ## Wyniki
 
 Wyniki eksperymentów trafiają do `ml/experiments/<id>/` (wykluczone z gita – zostaje tylko konfiguracja i podsumowanie w `docs/`).
