@@ -17,6 +17,8 @@ from typing import Any
 
 import numpy as np
 
+from kana_ml.cleaning import DEFAULT_MIN_STROKE_LENGTH, drop_short_strokes
+
 PREPROCESSING_VERSION = "online-v1"
 
 # Available per-point features (order in the output follows `OnlineConfig.features`):
@@ -36,6 +38,7 @@ class OnlineConfig:
     max_dt_s: float = 1.0
     stroke_order: str = "original"        # "original" | "shuffled" (ablation: hides stroke order)
     stroke_direction: str = "original"    # "original" | "random" (ablation: hides drawing direction)
+    min_stroke_length: float | None = DEFAULT_MIN_STROKE_LENGTH  # drop pen bounces (fraction of canvas side); None = keep all
     version: str = field(default=PREPROCESSING_VERSION)
 
     def __post_init__(self) -> None:
@@ -50,6 +53,8 @@ class OnlineConfig:
             raise ValueError("resample_step must be positive or None")
         if self.max_len < 2:
             raise ValueError("max_len must be at least 2")
+        if self.min_stroke_length is not None and self.min_stroke_length < 0:
+            raise ValueError("min_stroke_length must be non-negative or None")
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -117,7 +122,7 @@ def _apply_ablations(strokes: list[np.ndarray], config: OnlineConfig, seed: str)
 
 def sample_to_sequence(sample: dict[str, Any], config: OnlineConfig = OnlineConfig()) -> np.ndarray:
     """Feature sequence of shape (n_points, n_features), before padding."""
-    strokes = _normalize(_strokes_as_arrays(sample))
+    strokes = _normalize(_strokes_as_arrays(drop_short_strokes(sample, config.min_stroke_length)))
     if config.resample_step is not None:
         strokes = [_resample_stroke(s, config.resample_step) for s in strokes]
     strokes = _apply_ablations(strokes, config, seed=sample["sample_id"])

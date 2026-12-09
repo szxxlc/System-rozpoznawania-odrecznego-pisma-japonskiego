@@ -16,6 +16,8 @@ from typing import Any
 
 import numpy as np
 
+from kana_ml.cleaning import DEFAULT_MIN_STROKE_LENGTH, drop_short_strokes
+
 RASTER_VERSION = "offline-v1"
 
 
@@ -24,6 +26,7 @@ class OfflineConfig:
     size: int = 64            # output image is size x size
     line_width: float = 2.0   # in output pixels, constant for every sample and device
     margin: float = 4.0       # empty border in output pixels; the character fills the rest
+    min_stroke_length: float | None = DEFAULT_MIN_STROKE_LENGTH  # drop pen bounces (fraction of canvas side)
     version: str = field(default=RASTER_VERSION)
 
     def __post_init__(self) -> None:
@@ -33,6 +36,8 @@ class OfflineConfig:
             raise ValueError("line_width must be positive")
         if not 0 <= self.margin < self.size / 2 - 1:
             raise ValueError("margin must leave room for the character")
+        if self.min_stroke_length is not None and self.min_stroke_length < 0:
+            raise ValueError("min_stroke_length must be non-negative or None")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -84,7 +89,7 @@ def _distance_to_segments(pix: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.n
 
 def rasterize(sample: dict[str, Any], config: OfflineConfig = OfflineConfig()) -> np.ndarray:
     """Grayscale image (size, size), float32 in [0, 1]: white character (1) on black background (0)."""
-    a, b = _segments(_fit_to_image(sample, config))
+    a, b = _segments(_fit_to_image(drop_short_strokes(sample, config.min_stroke_length), config))
     n = config.size
     ys, xs = np.mgrid[0:n, 0:n]
     pix = np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], axis=1)           # pixel centres, (P, 2)

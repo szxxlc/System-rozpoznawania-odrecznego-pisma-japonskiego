@@ -86,6 +86,7 @@ X, mask = build_online_dataset(samples, config)  # X: (N, max_len, cechy), mask:
 config.fingerprint                             # np. "online-v1-1a2b3c4d" – zapisywany z eksperymentem
 ```
 
+- **Mikrokreski** (przypadkowe dotknięcia rysika, krótsze niż `min_stroke_length` = 3% dłuższego boku płótna, ok. 11 px przy 360 px) są pomijane przed dalszymi krokami (`kana_ml.cleaning`); zapisane próbki się nie zmieniają. `min_stroke_length=None` wyłącza filtr. Ten sam filtr działa w rasteryzacji offline (`OfflineConfig.min_stroke_length`). W pierwszych danych prawdziwe kreski miały ≥ 20 px, a odbicia rysika < 10 px.
 - Normalizacja: środek prostokąta otaczającego w (0, 0), dłuższy bok = 1 (proporcje zachowane).
 - Resampling (opcjonalny) w równych odstępach drogi **wewnątrz kresek** – kreski nigdy nie są łączone.
 - Cechy na punkt: `x`, `y`, `dx`, `dy` (na początku kreski: skok pióra), `dt` (s), `pen_start`, `pen_end`.
@@ -123,6 +124,12 @@ manifest = make_writer_split(samples, seed=42)                 # tylko próbki z
 manifest = make_writer_split(samples, label_source="expected")  # wstępnie: etykieta = zadany znak
 manifest.warnings                                              # np. za mało autorów w zbiorze testowym
 manifest.save("ml/experiments/splits/split-2026-12-01.json")
+```
+
+Przy kilku autorach podział można ustalić ręcznie (id autora lub jego jednoznaczny początek; nieprzypisani trafiają do treningu, w manifeście `assignment: "manual"`):
+
+```bash
+.venv/Scripts/python -m kana_ml.split <źródło> --out ml/experiments/splits/split-km3.json --label-source expected --assign 6494b1db=val ae8a26c5=test a85ca08e=test
 ```
 
 - Manifest (`sample_id`, `writer_id`, etykieta, urządzenie, split + metadane: seed, proporcje, źródło etykiet, odcisk zbioru, liczności) jest **wspólny dla modeli online i offline** – ten sam `sample_id` ma ten sam split w obu.
