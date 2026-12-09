@@ -358,3 +358,116 @@ def test_review_events_are_stored_as_json(api, seeded, settings):
         ).fetchall()
     assert (sample_id, reviewer) == (seeded["changed"], "anna")
     assert json.loads(review)["reviewer"] == "anna"
+
+
+# --- quick review queue ---------------------------------------------------------------------
+
+OTHER_WRITER = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+
+
+def add_other_writer_sample(client, submission, expected):
+    """Store a sample of a second, consented writer and return its id."""
+    other = {**submission, "writer_id": OTHER_WRITER}
+    record_consent(client, other)
+    sample = copy.deepcopy(submission)
+    sample.update(sample_id=str(uuid.uuid4()), writer_id=OTHER_WRITER)
+    sample["task"] = {
+        **sample["task"],
+        "expected_class_id": expected,
+        "expected_character": CLASSES.by_id(expected).character,
+    }
+    assert client.post("/api/samples", json=sample).status_code == 201
+    return sample["sample_id"]
+
+
+def groups(client, **params):
+    response = client.get("/api/review/queue/groups", params=params, headers=auth())
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_sort_by_class_groups_kana_then_oldest_first(api, seeded):
+    # seeded: changed(あ), agreed(お), touch(あ), bare(か); oldest first inside a class.
+    assert listed(api, sort="class") == [
+        seeded["changed"],
+        seeded["touch"],
+        seeded["agreed"],
+        seeded["bare"],
+    ]
+    assert listed(api, sort="class", limit=2, offset=1) == [seeded["touch"], seeded["agreed"]]
+    assert listed(api)[0] == seeded["bare"]  # default order unchanged
+
+
+def test_invalid_sort_is_unprocessable(api):
+    assert api.get("/api/review/samples", params={"sort": "x"}, headers=auth()).status_code == 422
+
+
+def test_writer_filter_normalizes_the_code(api, seeded, submission):
+    other = add_other_writer_sample(api, submission, A_ID)
+    code = OTHER_WRITER.replace("-", "")[:12]
+
+    assert listed(api, writer=code) == [other]
+    assert listed(api, writer=code.upper()) == [other]
+    assert listed(api, writer=f"{code[:4]}-{code[4:8]} {code[8:]}") == [other]
+    mine = listed(api, writer=submission["writer_id"].replace("-", "")[:12])
+    assert sorted(mine) == sorted(seeded.values())
+
+
+@pytest.mark.parametrize("code", ["000000000000", "xyz", "", "ffff"])
+def test_unknown_or_malformed_writer_code_is_unprocessable(api, seeded, code):
+    for url in ("/api/review/samples", "/api/review/queue/groups"):
+        response = api.get(url, params={"writer": code}, headers=auth())
+
+        assert response.status_code == 422
+        assert isinstance(response.json()["detail"], str)
+
+
+def test_groups_count_unreviewed_samples_in_class_order(api, seeded):
+    assert groups(api) == {
+        "groups": [
+            {"expected_class_id": A_ID, "count": 2},
+            {"expected_class_id": O_ID, "count": 1},
+            {"expected_class_id": KA_ID, "count": 1},
+        ],
+        "total": 4,
+    }
+
+
+def test_groups_follow_the_filters_and_status(api, seeded, submission):
+    other = add_other_writer_sample(api, submission, KA_ID)
+    post_decision(api, seeded["changed"], decision())
+
+    assert groups(api)["total"] == 4  # one verified sample is out of the queue
+    assert groups(api, status="verified")["groups"] == [{"expected_class_id": A_ID, "count": 1}]
+    assert groups(api, mode="exercise")["groups"] == [{"expected_class_id": A_ID, "count": 1}]
+    assert groups(api, pointer_type="touch")["total"] == 1
+    code = OTHER_WRITER.replace("-", "")[:12]
+    assert groups(api, writer=code) == {
+        "groups": [{"expected_class_id": KA_ID, "count": 1}],
+        "total": 1,
+    }
+    assert listed(api, writer=code) == [other]
+    assert groups(api, mode="exercise", writer=code) == {"groups": [], "total": 0}
+
+
+def test_groups_need_a_reviewer_token(api, client):
+    assert client.get("/api/review/queue/groups", headers=auth()).status_code == 404
+    for headers in ({}, {"Authorization": "Bearer wrong"}):
+        response = api.get("/api/review/queue/groups", headers=headers)
+        assert response.status_code == 401
+
+
+def test_undo_restores_the_sample_to_the_queue_and_keeps_history(api, seeded):
+    sample_id = seeded["changed"]
+    post_decision(api, sample_id, decision())
+    assert sample_id not in listed(api, status="unreviewed")
+
+    undo = {**UNREVIEW, "notes": None}
+    response = post_decision(api, sample_id, undo)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "unreviewed"
+    assert sample_id in listed(api, status="unreviewed", sort="class")
+    assert groups(api)["total"] == 4
+    history = api.get(f"/api/review/samples/{sample_id}", headers=auth()).json()["history"]
+    assert [h["review"]["status"] for h in history] == ["verified", "unreviewed"]
