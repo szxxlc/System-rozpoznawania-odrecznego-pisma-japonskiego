@@ -73,6 +73,8 @@ Dowodem zgody jest tabela `consents` w bazie backendu (nie jest częścią rekor
 
 `python -m kana_ml.export` zapisuje `samples.jsonl` (pełne rekordy w formacie schematu) i `manifest.json` z wersją zbioru (`kana92-RRRRMMDD-<hash>`), filtrami, licznościami, rozkładami i sha256. Domyślny eksport treningowy zawiera tylko próbki `verified` + `usable_for_training` autorów bez wycofanej zgody; etykietą jest `review.verified_class_id`. Szczegóły: [`ml/README.md`](../ml/README.md).
 
+Ten sam eksport (ta sama logika `kana_ml.export.build_export`, filtry po statusie, datach, urządzeniu, trybie i kodach uczestników) można pobrać jako ZIP z panelu recenzji (`/review/export`). Autorzy z wycofaną zgodą nigdy nie trafiają do eksportu z panelu, a każdy eksport jest zapisywany w historii (kto, kiedy, filtry, `dataset_version`, `sha256`). Szczegóły: [`backend/README.md`](../backend/README.md).
+
 ## Testy
 
 ```bash
