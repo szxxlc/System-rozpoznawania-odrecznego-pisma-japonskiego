@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import classSet from '@shared/classes.json'
-import { activeClasses, classes, classSetVersion } from './classes'
+import { activeClasses, classes, classSetVersion, filterClasses } from './classes'
 
 describe('class set', () => {
   it('contains 92 classes with ids 0..91', () => {
@@ -15,5 +15,12 @@ describe('class set', () => {
 
   it('exposes the version from the shared file', () => {
     expect(classSetVersion).toBe(classSet.class_set_version)
+  })
+
+  it('filters by romaji or by the character itself', () => {
+    expect(filterClasses('')).toHaveLength(92)
+    expect(filterClasses(' KA ').map((c) => c.character)).toContain('か')
+    expect(filterClasses('お').map((c) => c.romaji)).toEqual(['o'])
+    expect(filterClasses('qqq')).toEqual([])
   })
 })

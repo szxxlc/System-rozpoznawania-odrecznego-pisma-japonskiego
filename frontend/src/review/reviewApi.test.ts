@@ -1,5 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearToken, decide, downloadExport, getSample, getToken, listExports, listSamples, previewExport, setToken } from './reviewApi'
+import {
+  clearToken,
+  decide,
+  downloadExport,
+  getSample,
+  getToken,
+  listExports,
+  listQueue,
+  listQueueGroups,
+  listSamples,
+  previewExport,
+  setToken,
+  UNREVIEWED_DECISION,
+} from './reviewApi'
 
 function mockFetch(status: number, body: unknown = {}) {
   const fn = vi.fn(() => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) }))
@@ -111,5 +124,39 @@ describe('reviewApi', () => {
       mockFetch(401)
       expect(await listExports('t')).toEqual({ ok: false, kind: 'unauthorized' })
     })
+  })
+})
+
+describe('reviewApi quick review', () => {
+  it('lists the queue as unreviewed samples sorted by class, with the quick filters', async () => {
+    const fetchMock = mockFetch(200, { total: 0, items: [] })
+
+    await listQueue('secret', { mode: 'exercise', pointer_type: '', writer: 'A1B2,C3D4' }, 10)
+
+    const [url] = fetchMock.mock.lastCall as unknown as [string]
+    expect(url).toBe('/api/review/samples?mode=exercise&status=unreviewed&writer=A1B2%2CC3D4&sort=class&limit=50&offset=10')
+  })
+
+  it('reads the group counters of the queue with the same filters', async () => {
+    const body = { groups: [{ expected_class_id: 0, count: 2 }], total: 2 }
+    const fetchMock = mockFetch(200, body)
+
+    expect(await listQueueGroups('secret', { writer: 'A1B2' })).toEqual({ ok: true, data: body })
+
+    const [url, init] = fetchMock.mock.lastCall as unknown as [string, RequestInit]
+    expect(url).toBe('/api/review/queue/groups?status=unreviewed&writer=A1B2')
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer secret' })
+  })
+
+  it('reports an unknown participant code as an invalid request with the server text', async () => {
+    mockFetch(422, { detail: 'unknown writer code: A1B2' })
+    expect(await listQueue('x', { writer: 'A1B2' })).toEqual({ ok: false, kind: 'invalid', detail: ['unknown writer code: A1B2'] })
+  })
+
+  it('undoes a decision with the unreviewed decision', async () => {
+    const fetchMock = mockFetch(200, {})
+    await decide('secret', 's1', UNREVIEWED_DECISION)
+    const [, init] = fetchMock.mock.lastCall as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual({ status: 'unreviewed', verified_class_id: null, usable_for_training: false, notes: null })
   })
 })

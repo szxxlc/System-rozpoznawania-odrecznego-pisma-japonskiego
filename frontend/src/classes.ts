@@ -28,3 +28,10 @@ export function strokeOrderFile(kanaClass: KanaClass): string {
 export function strokeOrderUrl(kanaClass: KanaClass): string {
   return `${import.meta.env.BASE_URL}kanjivg/${strokeOrderFile(kanaClass)}`
 }
+
+/** Classes whose romaji or character contains the query (case-insensitive); an empty query matches all. */
+export function filterClasses(query: string): KanaClass[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return classes
+  return classes.filter((c) => c.romaji.toLowerCase().includes(q) || c.character.includes(q))
+}

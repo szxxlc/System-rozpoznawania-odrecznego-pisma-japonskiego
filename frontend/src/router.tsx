@@ -10,6 +10,7 @@ import ReviewDetail from './review/ReviewDetail'
 import ReviewExport from './review/ReviewExport'
 import ReviewLayout from './review/ReviewLayout'
 import ReviewList from './review/ReviewList'
+import ReviewQuick from './review/ReviewQuick'
 
 export const routes: RouteObject[] = [
   {
@@ -31,6 +32,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <ReviewList /> },
           { path: 'export', element: <ReviewExport /> },
+          { path: 'quick', element: <ReviewQuick /> },
           { path: ':sampleId', element: <ReviewDetail /> },
         ],
       },

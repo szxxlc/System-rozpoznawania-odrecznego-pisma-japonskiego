@@ -4,42 +4,11 @@ import { classes } from '../classes'
 import { failureMessage, formatDate, kanaLabel, modeLabels, pointerLabels, statusLabels, yesNo } from './labels'
 import { listSamples, FILTER_KEYS, type Filters, type ReviewItem } from './reviewApi'
 import { useReviewContext } from './reviewContext'
+import FilterSelect from './FilterSelect'
+import { buttonClass } from './styles'
 
-const fieldClass = 'mt-1 block rounded-lg border border-slate-400 bg-white px-3 py-2'
-const buttonClass = 'rounded-xl border border-slate-900 px-4 py-2 font-medium hover:bg-white/50 disabled:opacity-50'
 
 type Loaded = { key: string; items: ReviewItem[]; total: number } | { key: string; error: string }
-
-function Select({
-  label,
-  name,
-  value,
-  onChange,
-  options,
-}: {
-  label: string
-  name: string
-  value: string
-  onChange: (name: string, value: string) => void
-  options: [value: string, text: string][]
-}) {
-  const id = `filter-${name}`
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      <select id={id} value={value} onChange={(e) => onChange(name, e.target.value)} className={fieldClass}>
-        <option value="">Wszystkie</option>
-        {options.map(([optionValue, text]) => (
-          <option key={optionValue} value={optionValue}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-}
 
 const filtersOf = (params: URLSearchParams) =>
   Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) as Required<Filters>
@@ -90,9 +59,9 @@ export default function ReviewList() {
   return (
     <div className="space-y-4">
       <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Filtry" onSubmit={(e) => e.preventDefault()}>
-        <Select label="Znak zadany" name="expected_class_id" value={filters.expected_class_id} onChange={setFilter} options={classOptions} />
-        <Select label="Znak rozpoznany" name="predicted_class_id" value={filters.predicted_class_id} onChange={setFilter} options={classOptions} />
-        <Select
+        <FilterSelect label="Znak zadany" name="expected_class_id" value={filters.expected_class_id} onChange={setFilter} options={classOptions} />
+        <FilterSelect label="Znak rozpoznany" name="predicted_class_id" value={filters.predicted_class_id} onChange={setFilter} options={classOptions} />
+        <FilterSelect
           label="Zmiana oceny przez użytkownika"
           name="user_changed"
           value={filters.user_changed}
@@ -102,9 +71,9 @@ export default function ReviewList() {
             ['false', 'nie'],
           ]}
         />
-        <Select label="Urządzenie" name="pointer_type" value={filters.pointer_type} onChange={setFilter} options={Object.entries(pointerLabels)} />
-        <Select label="Tryb" name="mode" value={filters.mode} onChange={setFilter} options={Object.entries(modeLabels)} />
-        <Select label="Status" name="status" value={filters.status} onChange={setFilter} options={Object.entries(statusLabels)} />
+        <FilterSelect label="Urządzenie" name="pointer_type" value={filters.pointer_type} onChange={setFilter} options={Object.entries(pointerLabels)} />
+        <FilterSelect label="Tryb" name="mode" value={filters.mode} onChange={setFilter} options={Object.entries(modeLabels)} />
+        <FilterSelect label="Status" name="status" value={filters.status} onChange={setFilter} options={Object.entries(statusLabels)} />
       </form>
 
       {current && 'error' in current && <p role="alert">{current.error}</p>}

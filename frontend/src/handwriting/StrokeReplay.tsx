@@ -7,12 +7,23 @@ const DISPLAY_SIZE = 320
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-type Props = { strokes: Stroke[]; canvas: HandwritingSample['canvas'] }
+type Props = {
+  strokes: Stroke[]
+  canvas: HandwritingSample['canvas']
+  /** Replay on mount and whenever `replayKey` changes. */
+  autoPlay?: boolean
+  replayKey?: number
+  /** Playback speed factor (1 = recorded timing). */
+  speed?: number
+  /** Show the finished sample with coloured, numbered strokes and direction arrows. */
+  annotated?: boolean
+}
 
 /** Read-only view of a recorded sample; "Odtwórz" replays the strokes in their real timing. */
-export default function StrokeReplay({ strokes, canvas }: Props) {
+export default function StrokeReplay({ strokes, canvas, autoPlay = false, replayKey = 0, speed = 1, annotated = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frame = useRef<number | null>(null)
+  const speedRef = useRef(speed)
   const dpr = window.devicePixelRatio || 1
   const scale = DISPLAY_SIZE / canvas.width_css_px
   const duration = Math.max(0, ...strokes.flatMap((s) => s.points.map((p) => p.t)))
@@ -20,9 +31,9 @@ export default function StrokeReplay({ strokes, canvas }: Props) {
   const draw = useCallback(
     (upToT?: number) => {
       const ctx = canvasRef.current?.getContext('2d') // null in jsdom
-      if (ctx) renderStrokes(ctx, strokes, { dpr, size: DISPLAY_SIZE, scale, upToT })
+      if (ctx) renderStrokes(ctx, strokes, { dpr, size: DISPLAY_SIZE, scale, upToT, annotate: annotated && upToT === undefined })
     },
-    [strokes, dpr, scale],
+    [strokes, dpr, scale, annotated],
   )
 
   const stop = () => {
@@ -36,11 +47,15 @@ export default function StrokeReplay({ strokes, canvas }: Props) {
       element.width = Math.round(DISPLAY_SIZE * dpr)
       element.height = Math.round(DISPLAY_SIZE * dpr)
     }
-    draw()
+    draw(autoPlay ? -1 : undefined) // about to replay: start from a blank canvas instead of flashing the result
     return stop
-  }, [dpr, draw])
+  }, [dpr, draw, autoPlay])
 
-  const replay = () => {
+  useEffect(() => {
+    speedRef.current = speed
+  }, [speed])
+
+  const replay = useCallback(() => {
     stop()
     if (prefersReducedMotion()) {
       draw()
@@ -48,12 +63,21 @@ export default function StrokeReplay({ strokes, canvas }: Props) {
     }
     const start = performance.now()
     const step = (now: number) => {
-      const elapsed = now - start
+      const elapsed = (now - start) * speedRef.current
       draw(elapsed)
-      frame.current = elapsed < duration ? requestAnimationFrame(step) : null
+      if (elapsed < duration) {
+        frame.current = requestAnimationFrame(step)
+      } else {
+        frame.current = null
+        if (annotated) draw() // finished: show the numbers and arrows
+      }
     }
     frame.current = requestAnimationFrame(step)
-  }
+  }, [draw, duration, annotated])
+
+  useEffect(() => {
+    if (autoPlay) replay()
+  }, [autoPlay, replayKey, replay])
 
   return (
     <div>

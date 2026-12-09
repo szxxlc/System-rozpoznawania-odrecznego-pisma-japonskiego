@@ -71,4 +71,39 @@ describe('StrokeReplay', () => {
     expect(lineTo).toHaveBeenLastCalledWith(320, 320)
     expect(frames).toHaveLength(0) // finished: no more frames
   })
+
+  it('starts by itself, at the chosen speed, and replays again when the key changes', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const { lineTo } = fakeContext()
+    const { rerender } = render(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay speed={4} />)
+
+    expect(frames).toHaveLength(1)
+    lineTo.mockClear()
+    frames.shift()!(1025) // 25 ms * 4 = 100 ms of the recording: all done
+    expect(lineTo).toHaveBeenLastCalledWith(320, 320)
+    expect(frames).toHaveLength(0)
+
+    rerender(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay speed={4} replayKey={1} />)
+    expect(frames).toHaveLength(1)
+  })
+
+  it('shows numbers and arrows once the replay has finished', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const { ctx } = fakeContext()
+    const withText = Object.assign(ctx, { fill: vi.fn(), fillText: vi.fn(), closePath: vi.fn() })
+    render(<StrokeReplay strokes={strokes} canvas={canvas} autoPlay annotated />)
+
+    frames.shift()!(1050)
+    expect(withText.fillText).not.toHaveBeenCalled() // plain ink while it is being drawn
+    frames.shift()!(1100)
+    expect(withText.fillText).toHaveBeenCalledWith('1', expect.any(Number), expect.any(Number))
+  })
 })
