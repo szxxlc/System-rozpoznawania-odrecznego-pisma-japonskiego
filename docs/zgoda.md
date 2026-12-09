@@ -2,7 +2,7 @@
 
 `consent_version`: **3**
 
-Tekst wyświetlany w aplikacji przed pierwszą próbką (zadanie #9). Część **Tekst dla uczestnika** trafia do aplikacji bez zmian. Każda zmiana tej treści = nowy `consent_version` (zapisywany z każdą próbką i na serwerze – #48); po zmianie wersji uczestnik akceptuje zgodę ponownie.
+Tekst wyświetlany w aplikacji przed pierwszą próbką (zadanie #9). Część **Tekst dla uczestnika** trafia do aplikacji bez zmian. Każda zmiana tej treści = nowy `consent_version` (zapisywany z każdą próbką i na serwerze – #48); po zmianie wersji uczestnik akceptuje zgodę ponownie. Wersja angielska: [zgoda.en.md](zgoda.en.md) – zawsze ta sama treść i ten sam `consent_version`, zmieniana razem z polską.
 
 ---
 
