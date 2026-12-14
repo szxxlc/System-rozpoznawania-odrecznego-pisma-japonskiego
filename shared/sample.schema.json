@@ -99,26 +99,32 @@
     "inference": {
       "type": ["object", "null"],
       "additionalProperties": false,
-      "description": "Set by the backend once. Immutable afterwards.",
+      "description": "Set by the backend once. Immutable afterwards. The main model decides whether the writing counts as correct; other_models holds the results of further models run on the same sample.",
       "required": ["model_version", "predicted_class_id", "predicted_character", "created_at"],
       "properties": {
         "model_version": { "type": "string", "minLength": 1, "description": "'mock' when no real model is used." },
         "predicted_class_id": { "$ref": "#/$defs/class_id" },
         "predicted_character": { "type": "string", "minLength": 1, "maxLength": 1 },
         "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "Model score (e.g. softmax). Not a calibrated probability." },
-        "top_k": {
+        "top_k": { "$ref": "#/$defs/top_k" },
+        "latency_ms": { "type": ["number", "null"], "minimum": 0 },
+        "other_models": {
           "type": "array",
+          "description": "Results of further models on the same sample, e.g. the online model next to the offline one. Optional.",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["class_id", "score"],
+            "required": ["model_version", "predicted_class_id", "predicted_character"],
             "properties": {
-              "class_id": { "$ref": "#/$defs/class_id" },
-              "score": { "type": "number", "minimum": 0, "maximum": 1 }
+              "model_version": { "type": "string", "minLength": 1 },
+              "predicted_class_id": { "$ref": "#/$defs/class_id" },
+              "predicted_character": { "type": "string", "minLength": 1, "maxLength": 1 },
+              "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+              "top_k": { "$ref": "#/$defs/top_k" },
+              "latency_ms": { "type": ["number", "null"], "minimum": 0 }
             }
           }
         },
-        "latency_ms": { "type": ["number", "null"], "minimum": 0 },
         "created_at": { "type": "string", "format": "date-time" }
       }
     },
@@ -169,6 +175,18 @@
   "then": { "properties": { "task": { "required": ["stroke_order_shown"] } } },
 
   "$defs": {
+    "top_k": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["class_id", "score"],
+        "properties": {
+          "class_id": { "$ref": "#/$defs/class_id" },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
     "uuid": {
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

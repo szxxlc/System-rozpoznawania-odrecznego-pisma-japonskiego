@@ -1,8 +1,10 @@
 """Predictor interface used by the backend.
 
 The backend only depends on `Predictor` and `load_predictor()`. The mock and the
-trained model (`online_bilstm`, a NumPy model file from `kana_ml.model_bundle`) are
-interchangeable without any change in the API.
+trained models (`offline_cnn`, `online_bilstm`: NumPy model files from
+`kana_ml.model_bundle`) are interchangeable without any change in the API. Several
+trained models can run side by side (`MultiPredictor`): the first one is the main
+model, the others are stored next to it in `inference.other_models`.
 """
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ import hashlib
 import os
 import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -30,10 +32,9 @@ class Prediction:
     top_k: list[tuple[int, float]]
     model_version: str
     latency_ms: float
+    others: tuple[Prediction, ...] = ()   # further models on the same sample (MultiPredictor)
 
-    def to_inference(self, created_at: datetime | None = None) -> dict[str, Any]:
-        """The 'inference' section of a stored sample (see shared/sample.schema.json)."""
-        created_at = created_at or datetime.now(timezone.utc)
+    def _result(self) -> dict[str, Any]:
         return {
             "model_version": self.model_version,
             "predicted_class_id": self.predicted_class_id,
@@ -41,8 +42,16 @@ class Prediction:
             "score": self.score,
             "top_k": [{"class_id": c, "score": s} for c, s in self.top_k],
             "latency_ms": self.latency_ms,
-            "created_at": created_at.isoformat().replace("+00:00", "Z"),
         }
+
+    def to_inference(self, created_at: datetime | None = None) -> dict[str, Any]:
+        """The 'inference' section of a stored sample (see shared/sample.schema.json)."""
+        created_at = created_at or datetime.now(timezone.utc)
+        inference = self._result()
+        if self.others:
+            inference["other_models"] = [other._result() for other in self.others]
+        inference["created_at"] = created_at.isoformat().replace("+00:00", "Z")
+        return inference
 
 
 @runtime_checkable
@@ -100,37 +109,50 @@ class MockPredictor:
         )
 
 
-class OnlineBiLSTMPredictor:
-    """The trained online BiLSTM, run with NumPy from a model file of `kana_ml.model_bundle`.
+class BundlePredictor:
+    """A trained model (online BiLSTM or offline CNN) run with NumPy from a file of `kana_ml.model_bundle`.
 
     Uses exactly the preprocessing the model was trained with (checked by its fingerprint)
     and refuses a model trained on a different class list than `shared/classes.json`."""
 
     def __init__(self, model_path: str | Path, class_set: ClassSet | None = None, top_k: int = 3):
-        from .model_bundle import NumpyBiLSTM
-        from .preprocessing import OnlineConfig
+        from .model_bundle import load_bundle
 
         self.class_set = class_set or load_class_set()
-        self.model = NumpyBiLSTM.load(model_path)
+        self.model = load_bundle(model_path)
         meta = self.model.meta
         characters = [c.character for c in self.class_set.classes]
         if meta["class_set_version"] != self.class_set.version or meta["characters"] != characters:
             raise ValueError(f"model classes ({meta['class_set_version']}) do not match "
                              f"shared/classes.json ({self.class_set.version})")
+        self.kind = meta["model"]
         pre = {k: v for k, v in meta["preprocessing"].items() if k != "fingerprint"}
-        pre["features"] = tuple(pre["features"])
-        self.online = OnlineConfig(**pre)
-        if self.online.fingerprint != meta["preprocessing"]["fingerprint"]:
+        if self.kind == "online_bilstm":
+            from .preprocessing import OnlineConfig
+
+            pre["features"] = tuple(pre["features"])
+            self.preprocessing: Any = OnlineConfig(**pre)
+        else:
+            from .rasterize import OfflineConfig
+
+            self.preprocessing = OfflineConfig(**pre)
+        if self.preprocessing.fingerprint != meta["preprocessing"]["fingerprint"]:
             raise ValueError("preprocessing settings of the model do not reproduce their fingerprint")
         self.model_version = meta["model_version"]
         self.top_k = top_k
 
-    def predict(self, sample: dict[str, Any]) -> Prediction:
-        from .preprocessing import _fit_length, sample_to_sequence
+    def _model_input(self, sample: dict[str, Any]) -> np.ndarray:
+        if self.kind == "online_bilstm":
+            from .preprocessing import _fit_length, sample_to_sequence
 
+            return _fit_length(sample_to_sequence(sample, self.preprocessing), self.preprocessing.max_len)
+        from .rasterize import rasterize
+
+        return rasterize(sample, self.preprocessing)
+
+    def predict(self, sample: dict[str, Any]) -> Prediction:
         start = time.perf_counter()
-        sequence = _fit_length(sample_to_sequence(sample, self.online), self.online.max_len)
-        probs = self.model.predict_proba(sequence)
+        probs = self.model.predict_proba(self._model_input(sample))
         active = set(self.class_set.active_ids)
         ranked = [int(i) for i in np.argsort(-probs, kind="stable") if int(i) in active][: self.top_k]
         best = ranked[0]
@@ -144,20 +166,46 @@ class OnlineBiLSTMPredictor:
         )
 
 
-MODEL_PATH_ENV = "KANA_MODEL_PATH"
+class MultiPredictor:
+    """Several models on every sample: the first is the main model, the rest go to `Prediction.others`."""
+
+    def __init__(self, predictors: list[Predictor]):
+        if not predictors:
+            raise ValueError("MultiPredictor needs at least one predictor")
+        self.predictors = predictors
+        self.class_set = predictors[0].class_set
+        self.model_version = predictors[0].model_version
+
+    def predict(self, sample: dict[str, Any]) -> Prediction:
+        main, *others = (p.predict(sample) for p in self.predictors)
+        return replace(main, others=tuple(others))
 
 
-def load_predictor(name: str | None = None, model_path: str | Path | None = None) -> Predictor:
-    """Create the predictor selected by `name` or KANA_PREDICTOR (default: mock).
+MODEL_DIR_ENV = "KANA_MODEL_DIR"
+TRAINED_MODELS = ("offline_cnn", "online_bilstm")
 
-    `online_bilstm` needs a model file (`model_path` or KANA_MODEL_PATH) exported by
-    `kana_ml.model_bundle`."""
-    name = (name or os.environ.get(PREDICTOR_ENV) or "mock").strip().lower()
-    if name == "mock":
+
+def load_predictor(names: str | None = None, model_dir: str | Path | None = None) -> Predictor:
+    """Create the predictor selected by `names` or KANA_PREDICTOR (default: mock).
+
+    `names` is one name or a comma-separated list of trained models, the main model first,
+    e.g. "offline_cnn,online_bilstm". Every trained model is read from `<model_dir>/<name>.npz`
+    (`model_dir` or KANA_MODEL_DIR), a file exported by `kana_ml.model_bundle`."""
+    names = (names or os.environ.get(PREDICTOR_ENV) or "mock").strip().lower()
+    selected = [n.strip() for n in names.split(",") if n.strip()]
+    if selected == ["mock"]:
         return MockPredictor()
-    if name == "online_bilstm":
-        model_path = model_path or os.environ.get(MODEL_PATH_ENV)
-        if not model_path:
-            raise ValueError(f"predictor 'online_bilstm' needs a model file ({MODEL_PATH_ENV})")
-        return OnlineBiLSTMPredictor(model_path)
-    raise ValueError(f"Unknown predictor {name!r}. Available: 'mock', 'online_bilstm'.")
+    unknown = [n for n in selected if n not in TRAINED_MODELS]
+    if unknown or not selected or len(set(selected)) != len(selected):
+        raise ValueError(f"Unknown predictor {names!r}. Available: 'mock' or a comma-separated list of "
+                         f"{', '.join(repr(n) for n in TRAINED_MODELS)} (main model first, each once).")
+    model_dir = model_dir or os.environ.get(MODEL_DIR_ENV)
+    if not model_dir:
+        raise ValueError(f"predictor {names!r} needs a model directory ({MODEL_DIR_ENV})")
+    predictors: list[Predictor] = []
+    for name in selected:
+        predictor = BundlePredictor(Path(model_dir) / f"{name}.npz")
+        if predictor.kind != name:
+            raise ValueError(f"{name}.npz holds a {predictor.kind!r} model")
+        predictors.append(predictor)
+    return predictors[0] if len(predictors) == 1 else MultiPredictor(predictors)

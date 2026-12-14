@@ -32,6 +32,12 @@ function Summary({ detail }: { detail: Detail }) {
               </span>
             )}
             <span className="block text-sm">Model: {inference.model_version}</span>
+            {inference.other_models?.map((m) => (
+              <span key={m.model_version} className="block text-sm">
+                Inny model: {kanaLabel(m.predicted_class_id)}
+                {typeof m.score === 'number' && ` – wynik ${m.score.toFixed(2)}`} ({m.model_version})
+              </span>
+            ))}
           </>
         ) : (
           'brak predykcji'

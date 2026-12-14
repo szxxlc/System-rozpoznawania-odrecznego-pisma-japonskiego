@@ -136,26 +136,42 @@ def test_trained_model_predictor_from_settings(tmp_path, a_sample):
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ml" / "tests"))
-    from test_model_bundle import random_bundle
+    from test_model_bundle import random_bundle, random_cnn_bundle
 
-    model = random_bundle(tmp_path / "model.npz")
+    models = tmp_path / "models"
+    models.mkdir()
+    random_bundle(models / "online_bilstm.npz")
+    random_cnn_bundle(models / "offline_cnn.npz")
     settings = Settings(
-        _env_file=None, data_dir=tmp_path / "data", predictor="online_bilstm", model_path=model
+        _env_file=None,
+        data_dir=tmp_path / "data",
+        predictor="offline_cnn,online_bilstm",
+        model_dir=models,
     )
     with TestClient(create_app(settings)) as client:
         record_consent(client, a_sample)
         client.post("/api/samples", json=a_sample)
         response = predict(client, a_sample["sample_id"])
+        feedback = client.post(
+            f"/api/samples/{a_sample['sample_id']}/feedback",
+            json={"user_final_marked_correct": True},
+        )
 
     assert response.status_code == 200
     body = response.json()
-    assert body["model_version"] == "online_bilstm-test"
+    assert body["model_version"] == "offline_cnn-test"
     assert body["latency_ms"] > 0
+    [other] = body["other_models"]
+    assert other["model_version"] == "online_bilstm-test"
+    assert other["latency_ms"] > 0
+    # The main model alone decides whether the AI marked the writing correct.
+    expected = a_sample["task"]["expected_class_id"]
+    assert feedback.json()["ai_marked_correct"] == (body["predicted_class_id"] == expected)
 
 
-def test_trained_model_predictor_without_model_file_fails_at_startup(tmp_path):
+def test_trained_model_predictor_without_model_dir_fails_at_startup(tmp_path):
     settings = Settings(_env_file=None, data_dir=tmp_path, predictor="online_bilstm")
-    with pytest.raises(ValueError, match="KANA_MODEL_PATH"):
+    with pytest.raises(ValueError, match="KANA_MODEL_DIR"):
         create_app(settings)
 
 

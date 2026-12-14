@@ -140,6 +140,11 @@ export const pl = {
     feedbackTaken: 'Ocena tej próbki została już zapisana.',
     passed: 'Zaliczone',
     failed: 'Niezaliczone',
+    modelOffline: 'Model offline (obraz znaku)',
+    modelOnline: 'Model online (ruch pisaka)',
+    allModelsCorrect: 'Oba modele rozpoznały zadany znak.',
+    noModelCorrect: 'Żaden model nie rozpoznał zadanego znaku.',
+    onlyModelsCorrect: (models: string) => `Zadany znak rozpoznał tylko: ${models}.`,
   },
 }
 
