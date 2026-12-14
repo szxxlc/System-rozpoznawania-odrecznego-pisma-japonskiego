@@ -154,19 +154,18 @@ def plot_learning_curves(histories: dict[str, dict[str, list[float]]], best_epoc
             values = hist[key]
             epochs = range(1, len(values) + 1)
             ax.plot(epochs, values, color=color, lw=2, label=name)
-            ax.text(len(values) + 0.6, values[-1], name, color=_INK, va="center", fontsize=9)
             best = best_epochs.get(name)
             if best:
                 ax.plot(best, values[best - 1], "o", ms=8, color=color, mec="white", mew=2)
         ax.text(0.0, 1.02, letter, transform=ax.transAxes, color=_INK, fontsize=11)
         ax.set_xlabel("epoka", color=_INK)
-        ax.set_xlim(0, longest + 12)
+        ax.set_xlim(0, longest + 2)
         ax.grid(axis="y", color=_GRID)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     axes[0].set_ylabel("dokładność (top-1)", color=_INK)
     axes[0].set_ylim(0, 1)
-    axes[0].legend(frameon=False, loc="upper left", fontsize=9)
+    axes[1].legend(frameon=False, loc="lower right", fontsize=9)
     fig.tight_layout()
     return _save(fig, path)
 
@@ -219,7 +218,7 @@ def plot_device_accuracy(devices: list[str], series: dict[str, list[float | None
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    ax.legend(frameon=False, loc="lower right", fontsize=9)
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=9)
     fig.tight_layout()
     return _save(fig, path)
 

@@ -173,7 +173,7 @@ Przy kilku autorach podział można ustalić ręcznie (id autora lub jego jednoz
 `kana_ml.pipeline` robi podział, trenuje model online i offline dla kilku ziaren losowania oraz ablacje online, ocenia każdy model na zbiorze testowym i tworzy porównanie:
 
 ```bash
-.venv/Scripts/python -X utf8 -m kana_ml.pipeline <źródło> --name km4 --label-source verified_or_expected --assign <id>=val <id>=test ... [--same-person <id> <id>] [--seeds 1 2 3] [--ablations no-dt shuffled-order]
+.venv/Scripts/python -X utf8 -m kana_ml.pipeline <źródło> --name km4 --label-source verified_or_expected --assign <id>=val <id>=test ... [--same-person <id> <id>] [--seeds 1 2 3] [--ablations no-dt shuffled-order] [--ablation-seeds 1 2 3]
 ```
 
 - Domyślnie: 3 ziarna, ablacje `no-dt` i `shuffled-order`, augmentacja, `--monitor val_accuracy`, `--patience 25`. Najpierw trenowana jest para główna (online + offline) dla wszystkich ziaren, potem ablacje.

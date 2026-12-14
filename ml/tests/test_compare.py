@@ -62,3 +62,15 @@ def test_pipeline_trains_evaluates_and_compares(tmp_path, monkeypatch):
     assert pipeline.run_study(str(source), study, settings) == 0
     assert (study / "runs" / "online-bilstm-noaug-s2.failed-1").exists()
     assert (study / "runs" / "online-bilstm-noaug-s2" / "summary.json").exists()
+
+
+def test_plan_trains_main_pair_first_and_ablations_on_their_own_seeds():
+    from kana_ml.pipeline import _plan
+
+    plan = _plan([1, 2, 3], ["no-dt"], offline=True, augment=True, ablation_seeds=[1])
+    assert plan == [("online_bilstm", "none", 1), ("offline_cnn", "none", 1),
+                    ("online_bilstm", "none", 2), ("offline_cnn", "none", 2),
+                    ("online_bilstm", "none", 3), ("offline_cnn", "none", 3),
+                    ("online_bilstm", "no-dt", 1)]
+    assert _plan([1, 2], ["no-dt"], offline=False, augment=True)[-2:] == [
+        ("online_bilstm", "no-dt", 1), ("online_bilstm", "no-dt", 2)]

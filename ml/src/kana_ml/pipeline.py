@@ -2,7 +2,8 @@
 
     python -m kana_ml.pipeline <source> --name km4 --label-source verified_or_expected \\
         --assign WRITER=val WRITER=test ... [--same-person WRITER WRITER] \\
-        [--seeds 1 2 3] [--ablations no-dt shuffled-order] [--monitor val_accuracy] [--patience 25]
+        [--seeds 1 2 3] [--ablations no-dt shuffled-order] [--ablation-seeds 1 2 3] \\
+        [--monitor val_accuracy] [--patience 25]
 
 Everything goes to `<out-root>/<timestamp>-<name>/`:
     pipeline.json   the settings of this study
@@ -12,6 +13,7 @@ Everything goes to `<out-root>/<timestamp>-<name>/`:
 
 The main pair (online BiLSTM and offline CNN) is trained first for every seed, the
 online ablations after it, so an interrupted study still has the core comparison.
+`--ablation-seeds` trains the ablations on fewer seeds than the main pair (default: the same).
 `--resume <study dir>` continues an interrupted study: finished runs are kept, a run
 that was cut off is moved aside (`*.failed-N`) and trained again.
 
@@ -29,7 +31,8 @@ from typing import Any
 from .training import MONITORS, TrainConfig, now_iso
 
 
-def _plan(seeds: list[int], ablations: list[str], offline: bool, augment: bool) -> list[tuple[str, str, int]]:
+def _plan(seeds: list[int], ablations: list[str], offline: bool, augment: bool,
+          ablation_seeds: list[int] | None = None) -> list[tuple[str, str, int]]:
     """(model, ablation, seed) in training order: the main pair for all seeds first, ablations after."""
     plan = []
     for seed in seeds:
@@ -37,7 +40,7 @@ def _plan(seeds: list[int], ablations: list[str], offline: bool, augment: bool) 
         if offline:
             plan.append(("offline_cnn", "none", seed))
     for ablation in ablations:
-        for seed in seeds:
+        for seed in seeds if ablation_seeds is None else ablation_seeds:
             plan.append(("online_bilstm", ablation, seed))
     return plan
 
@@ -93,7 +96,8 @@ def run_study(source: str, study: Path, settings: dict[str, Any]) -> int:
     labels = manifest.labels()
     meta = manifest_meta(str(split_path), manifest)
 
-    plan = _plan(settings["seeds"], settings["ablations"], settings["offline"], settings["augment"])
+    plan = _plan(settings["seeds"], settings["ablations"], settings["offline"], settings["augment"],
+                 settings.get("ablation_seeds"))
     runs_dir = study / "runs"
     runs_dir.mkdir(exist_ok=True)
     finished = []
@@ -157,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--ablations", nargs="*", choices=[a for a in ABLATIONS if a != "none"],
                         default=["no-dt", "shuffled-order"])
+    parser.add_argument("--ablation-seeds", type=int, nargs="+",
+                        help="seeds for the ablations (default: the same as --seeds)")
     parser.add_argument("--no-offline", action="store_true", help="train only the online models")
     parser.add_argument("--no-augment", action="store_true")
     parser.add_argument("--max-epochs", type=int, default=TrainConfig.max_epochs)
@@ -178,7 +184,8 @@ def main(argv: list[str] | None = None) -> int:
         settings = {
             "source": str(args.source), "created_at": now_iso(), "label_source": args.label_source,
             "assign": assign, "same_person": args.same_person, "split_seed": args.split_seed,
-            "seeds": args.seeds, "ablations": args.ablations, "offline": not args.no_offline,
+            "seeds": args.seeds, "ablations": args.ablations,
+            "ablation_seeds": args.ablation_seeds, "offline": not args.no_offline,
             "augment": not args.no_augment, "max_epochs": args.max_epochs, "patience": args.patience,
             "monitor": args.monitor,
         }

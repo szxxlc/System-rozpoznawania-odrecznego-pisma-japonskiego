@@ -41,6 +41,8 @@ LOOKALIKE_PAIRS = [
 MODEL_NAMES = {"online_bilstm": "BiLSTM (online)", "offline_cnn": "CNN (offline)"}
 ABLATION_NAMES = {"none": "", "no-dt": ", bez czasu (dt)", "shuffled-order": ", losowa kolejność kresek"}
 DEVICE_NAMES = {"pen": "rysik", "mouse": "mysz", "touch": "dotyk"}
+# Devices with fewer test samples are left out of the device figure (still in the table).
+MIN_DEVICE_SAMPLES = 20
 
 
 @dataclass
@@ -253,9 +255,12 @@ def compare(runs: list[Run], out: str | Path, figures: bool = True) -> dict[str,
             [[r.metrics["overall"]["accuracy"] for r in by_variant[v]] for v in order],
             out / "dokladnosc-warianty.png")
         if pair_variants:
-            plotting.plot_device_accuracy([DEVICE_NAMES.get(d, d) for d in devices],
-                                          {variant_name(v): device_rows[order.index(v)][1:] for v in pair_variants},
-                                          out / "dokladnosc-urzadzenia.png")
+            shown = [i for i, d in enumerate(devices) if n_by_device[d] >= MIN_DEVICE_SAMPLES]
+            if shown:
+                plotting.plot_device_accuracy(
+                    [f"{DEVICE_NAMES.get(devices[i], devices[i])} (n={n_by_device[devices[i]]})" for i in shown],
+                    {variant_name(v): [device_rows[order.index(v)][1 + i] for i in shown] for v in pair_variants},
+                    out / "dokladnosc-urzadzenia.png")
             curves = {variant_name(v): by_variant[v][0] for v in pair_variants if by_variant[v][0].history}
             if curves:
                 plotting.plot_learning_curves({k: r.history for k, r in curves.items()},
@@ -263,6 +268,14 @@ def compare(runs: list[Run], out: str | Path, figures: bool = True) -> dict[str,
                                               out / "krzywe-uczenia-online-offline.png")
         _write_captions(out, devices, n_by_device, by_variant, pair_variants)
     return result
+
+
+def _omitted_devices(devices: list[str], n_by_device: dict[str, int]) -> str:
+    small = [d for d in devices if n_by_device[d] < MIN_DEVICE_SAMPLES]
+    if not small:
+        return ""
+    names = ", ".join(f"{DEVICE_NAMES.get(d, d)} ({n_by_device[d]})" for d in small)
+    return f" Pominięto urządzenia z mniej niż {MIN_DEVICE_SAMPLES} próbkami testowymi: {names}."
 
 
 def _write_captions(out: Path, devices: list[str], n_by_device: dict[str, int],
@@ -275,8 +288,7 @@ def _write_captions(out: Path, devices: list[str], n_by_device: dict[str, int],
          f"Punkty: pojedyncze treningi z różnymi ziarnami losowania ({len(seeds)}), kreska: średnia."),
         ("dokladnosc-urzadzenia.png", "fig:dokladnosc-urzadzenia",
          "Dokładność top-1 modelu online (BiLSTM) i offline (CNN) według urządzenia wejściowego, średnia z ziaren "
-         "losowania. Liczba próbek testowych: " + ", ".join(f"{DEVICE_NAMES.get(d, d)} {n_by_device[d]}"
-                                                           for d in devices) + "."),
+         "losowania; $n$ to liczba próbek testowych." + _omitted_devices(devices, n_by_device)),
         ("krzywe-uczenia-online-offline.png", "fig:krzywe-online-offline",
          "Dokładność top-1 w kolejnych epokach treningu modelu online i offline: (a) zbiór treningowy, "
          "(b) zbiór walidacyjny. Kropka oznacza epokę, której wagi zachowano."),
