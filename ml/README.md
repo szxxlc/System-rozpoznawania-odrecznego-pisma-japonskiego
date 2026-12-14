@@ -71,7 +71,14 @@ record["inference"] = prediction.to_inference()
 ```
 
 - `KANA_PREDICTOR=mock` – `MockPredictor`: **nie jest klasyfikatorem**, nie patrzy na kreski. Zwraca oczekiwany znak z prawdopodobieństwem 0,8, w przeciwnym razie losowy inny; wynik zależy od `sample_id` (ta sama próbka → ta sama odpowiedź). `model_version = "mock"`, więc aplikacja może to wyraźnie pokazać.
-- Prawdziwy model online zastąpi mocka w zadaniu #27 – bez zmian po stronie backendu.
+- `KANA_PREDICTOR=online_bilstm` + `KANA_MODEL_PATH=<plik .npz>` – `OnlineBiLSTMPredictor`: wytrenowany BiLSTM liczony **samym NumPy** (bez TensorFlow, więc działa na Raspberry Pi). Używa dokładnie preprocessingu z treningu (sprawdzany odciskiem), odrzuca model wytrenowany na innej liście klas niż `classes.json`, zwraca top-3 i mierzy czas predykcji (`latency_ms`); `model_version` zapisuje się przy każdej predykcji. Bez pliku modelu backend nie wystartuje.
+- Plik modelu tworzy się z eksperymentu (na komputerze z TensorFlow); test sprawdza, że wersja NumPy daje te same prawdopodobieństwa co Keras:
+
+  ```bash
+  .venv/Scripts/python -m kana_ml.model_bundle ml/experiments/<eksperyment> --out online_bilstm.npz
+  ```
+
+  Plik zawiera tylko wagi (bez próbek), ale jak każdy wynik treningu nie trafia do gita; na serwer kopiuje się go ręcznie, poza katalog aplikacji.
 - `KANA_CLASSES_PATH` – opcjonalnie inna ścieżka do `classes.json`.
 
 ## Preprocessing online

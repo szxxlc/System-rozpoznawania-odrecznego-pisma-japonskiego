@@ -3,6 +3,7 @@ import sqlite3
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 from conftest import load_example, record_consent
@@ -11,6 +12,7 @@ from kana_ml.class_set import load_class_set
 from kana_ml.inference import Prediction
 from sample_validation import validate_sample
 
+from kana_backend.config import Settings
 from kana_backend.main import create_app
 
 CLASSES = load_class_set()
@@ -128,6 +130,33 @@ def test_default_mock_predictor_from_settings(settings, a_sample):
 
     assert response.status_code == 200
     assert response.json()["model_version"] == "mock"
+
+
+def test_trained_model_predictor_from_settings(tmp_path, a_sample):
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ml" / "tests"))
+    from test_model_bundle import random_bundle
+
+    model = random_bundle(tmp_path / "model.npz")
+    settings = Settings(
+        _env_file=None, data_dir=tmp_path / "data", predictor="online_bilstm", model_path=model
+    )
+    with TestClient(create_app(settings)) as client:
+        record_consent(client, a_sample)
+        client.post("/api/samples", json=a_sample)
+        response = predict(client, a_sample["sample_id"])
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["model_version"] == "online_bilstm-test"
+    assert body["latency_ms"] > 0
+
+
+def test_trained_model_predictor_without_model_file_fails_at_startup(tmp_path):
+    settings = Settings(_env_file=None, data_dir=tmp_path, predictor="online_bilstm")
+    with pytest.raises(ValueError, match="KANA_MODEL_PATH"):
+        create_app(settings)
 
 
 def test_predict_unknown_sample(stub_client):

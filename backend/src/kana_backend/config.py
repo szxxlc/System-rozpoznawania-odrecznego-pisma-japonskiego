@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_split_csv)] = []
     max_body_bytes: int = Field(default=1_048_576, gt=0)
     predictor: str = "mock"
+    # Model file for predictor "online_bilstm" (kana_ml.model_bundle); kept outside the repository
+    # copy, which every deploy replaces.
+    model_path: Path | None = None
     # Built frontend (Vite dist/) served by the API itself; unset = API only.
     frontend_dist: Path | None = None
     # Reviewer name -> secret token; empty disables the review panel API.
@@ -63,6 +66,18 @@ class Settings(BaseSettings):
         if resolved.is_relative_to(REPO_ROOT):
             raise ValueError(
                 f"data_dir must be outside the git repository ({REPO_ROOT}), got {resolved}"
+            )
+        return resolved
+
+    @field_validator("model_path")
+    @classmethod
+    def _model_outside_repo(cls, value: Path | None) -> Path | None:
+        if value is None:
+            return None
+        resolved = value.resolve()
+        if resolved.is_relative_to(REPO_ROOT):
+            raise ValueError(
+                f"model_path must be outside the git repository ({REPO_ROOT}), got {resolved}"
             )
         return resolved
 

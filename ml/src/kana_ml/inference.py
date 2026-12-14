@@ -1,7 +1,8 @@
 """Predictor interface used by the backend.
 
-The backend only depends on `Predictor` and `load_predictor()`. Swapping the mock
-for a trained model (task #27) must not require any change in the API.
+The backend only depends on `Predictor` and `load_predictor()`. The mock and the
+trained model (`online_bilstm`, a NumPy model file from `kana_ml.model_bundle`) are
+interchangeable without any change in the API.
 """
 from __future__ import annotations
 
@@ -11,7 +12,10 @@ import random
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+import numpy as np
 
 from .class_set import ClassSet, load_class_set
 
@@ -96,9 +100,64 @@ class MockPredictor:
         )
 
 
-def load_predictor(name: str | None = None) -> Predictor:
-    """Create the predictor selected by `name` or the KANA_PREDICTOR environment variable (default: mock)."""
+class OnlineBiLSTMPredictor:
+    """The trained online BiLSTM, run with NumPy from a model file of `kana_ml.model_bundle`.
+
+    Uses exactly the preprocessing the model was trained with (checked by its fingerprint)
+    and refuses a model trained on a different class list than `shared/classes.json`."""
+
+    def __init__(self, model_path: str | Path, class_set: ClassSet | None = None, top_k: int = 3):
+        from .model_bundle import NumpyBiLSTM
+        from .preprocessing import OnlineConfig
+
+        self.class_set = class_set or load_class_set()
+        self.model = NumpyBiLSTM.load(model_path)
+        meta = self.model.meta
+        characters = [c.character for c in self.class_set.classes]
+        if meta["class_set_version"] != self.class_set.version or meta["characters"] != characters:
+            raise ValueError(f"model classes ({meta['class_set_version']}) do not match "
+                             f"shared/classes.json ({self.class_set.version})")
+        pre = {k: v for k, v in meta["preprocessing"].items() if k != "fingerprint"}
+        pre["features"] = tuple(pre["features"])
+        self.online = OnlineConfig(**pre)
+        if self.online.fingerprint != meta["preprocessing"]["fingerprint"]:
+            raise ValueError("preprocessing settings of the model do not reproduce their fingerprint")
+        self.model_version = meta["model_version"]
+        self.top_k = top_k
+
+    def predict(self, sample: dict[str, Any]) -> Prediction:
+        from .preprocessing import _fit_length, sample_to_sequence
+
+        start = time.perf_counter()
+        sequence = _fit_length(sample_to_sequence(sample, self.online), self.online.max_len)
+        probs = self.model.predict_proba(sequence)
+        active = set(self.class_set.active_ids)
+        ranked = [int(i) for i in np.argsort(-probs, kind="stable") if int(i) in active][: self.top_k]
+        best = ranked[0]
+        return Prediction(
+            predicted_class_id=best,
+            predicted_character=self.class_set.by_id(best).character,
+            score=round(float(probs[best]), 4),
+            top_k=[(i, round(float(probs[i]), 4)) for i in ranked],
+            model_version=self.model_version,
+            latency_ms=round((time.perf_counter() - start) * 1000, 3),
+        )
+
+
+MODEL_PATH_ENV = "KANA_MODEL_PATH"
+
+
+def load_predictor(name: str | None = None, model_path: str | Path | None = None) -> Predictor:
+    """Create the predictor selected by `name` or KANA_PREDICTOR (default: mock).
+
+    `online_bilstm` needs a model file (`model_path` or KANA_MODEL_PATH) exported by
+    `kana_ml.model_bundle`."""
     name = (name or os.environ.get(PREDICTOR_ENV) or "mock").strip().lower()
     if name == "mock":
         return MockPredictor()
-    raise ValueError(f"Unknown predictor {name!r}. Available: 'mock' (trained models come in task #27).")
+    if name == "online_bilstm":
+        model_path = model_path or os.environ.get(MODEL_PATH_ENV)
+        if not model_path:
+            raise ValueError(f"predictor 'online_bilstm' needs a model file ({MODEL_PATH_ENV})")
+        return OnlineBiLSTMPredictor(model_path)
+    raise ValueError(f"Unknown predictor {name!r}. Available: 'mock', 'online_bilstm'.")
