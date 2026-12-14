@@ -80,6 +80,16 @@ def semantic_errors(sample: dict[str, Any], class_set: dict[str, Any] | None = N
         for item in inference.get("top_k", []):
             if item["class_id"] not in classes:
                 errors.append(f"inference/top_k class_id {item['class_id']} is not in the class set")
+        for i, other in enumerate(inference.get("other_models", [])):
+            where = f"inference/other_models/{i}"
+            predicted = classes.get(other["predicted_class_id"])
+            if predicted is None:
+                errors.append(f"{where}/predicted_class_id {other['predicted_class_id']} is not in the class set")
+            elif predicted["character"] != other["predicted_character"]:
+                errors.append(f"{where}/predicted_character does not match predicted_class_id")
+            for item in other.get("top_k", []):
+                if item["class_id"] not in classes:
+                    errors.append(f"{where}/top_k class_id {item['class_id']} is not in the class set")
 
     feedback = sample.get("feedback")
     if feedback:

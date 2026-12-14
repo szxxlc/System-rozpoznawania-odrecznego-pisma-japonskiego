@@ -136,5 +136,10 @@ export const en: Dict = {
     feedbackTaken: 'The rating of this sample has already been saved.',
     passed: 'Passed',
     failed: 'Not passed',
+    modelOffline: 'Offline model (image of the character)',
+    modelOnline: 'Online model (pen movement)',
+    allModelsCorrect: 'Both models recognized the character.',
+    noModelCorrect: 'Neither model recognized the character.',
+    onlyModelsCorrect: (models: string) => `Recognized correctly only by: ${models}.`,
   },
 }

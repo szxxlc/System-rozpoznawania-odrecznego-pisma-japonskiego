@@ -91,6 +91,42 @@ describe('ResultPage', () => {
     expect(await screen.findByRole('note')).toHaveTextContent('To wersja testowa')
   })
 
+  describe('with two models', () => {
+    const both = (main: number, other: number): Reply => ({
+      status: 200,
+      body: {
+        model_version: 'offline_cnn-x',
+        predicted_class_id: main,
+        predicted_character: 'x',
+        other_models: [{ model_version: 'online_bilstm-y', predicted_class_id: other, predicted_character: 'y' }],
+        created_at: 'now',
+      },
+    })
+    const rows = () => screen.getAllByRole('listitem').map((li) => li.textContent)
+
+    it('lists what each model recognized and that both are right', async () => {
+      mockApi(both(0, 0))
+      renderResult()
+      expect(await screen.findByText('Oba modele rozpoznały zadany znak.')).toBeInTheDocument()
+      expect(rows()).toEqual(['Model offline (obraz znaku): あ (a) ✓', 'Model online (ruch pisaka): あ (a) ✓'])
+      expect(screen.getByText('✓ Poprawnie')).toBeInTheDocument()
+    })
+
+    it('says when only one model is right; the main model decides the verdict', async () => {
+      mockApi(both(4, 0))
+      renderResult()
+      expect(await screen.findByText('Zadany znak rozpoznał tylko: Model online (ruch pisaka).')).toBeInTheDocument()
+      expect(rows()).toEqual(['Model offline (obraz znaku): お (o) ✗', 'Model online (ruch pisaka): あ (a) ✓'])
+      expect(screen.getByText('✗ Niepoprawnie')).toBeInTheDocument()
+    })
+
+    it('says when neither model is right', async () => {
+      mockApi(both(4, 1))
+      renderResult()
+      expect(await screen.findByText('Żaden model nie rozpoznał zadanego znaku.')).toBeInTheDocument()
+    })
+  })
+
   it('has no test-version note for a real model', async () => {
     mockApi(predicted(0, 'cnn-1'))
     renderResult()

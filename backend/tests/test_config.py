@@ -69,3 +69,14 @@ def test_invalid_reviewer_tokens_are_rejected_without_leaking_them(monkeypatch, 
         Settings(_env_file=None)
 
     assert "same" not in str(error.value)
+
+
+def test_model_dir_must_be_outside_the_repository(tmp_path):
+    from kana_backend.config import REPO_ROOT
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, data_dir=tmp_path, model_dir=REPO_ROOT / "models")
+    assert (
+        Settings(_env_file=None, data_dir=tmp_path, model_dir=tmp_path / "models").model_dir
+        == (tmp_path / "models").resolve()
+    )

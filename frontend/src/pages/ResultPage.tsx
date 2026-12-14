@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { postFeedback, postPredict, type PostPredictResult } from '../api'
+import { postFeedback, postPredict, type Inference, type PostPredictResult } from '../api'
 import ButtonLink from '../components/ButtonLink'
 import CharacterTemplate from '../components/CharacterTemplate'
 import { classById } from '../classes'
@@ -23,6 +23,16 @@ type Decision =
   | { status: 'taken' } // a different decision is already stored
   | { status: 'done'; markedCorrect: boolean }
 
+/** What every model recognized: the main model first, then `other_models`. */
+type ModelResult = { modelVersion: string; classId: number }
+
+function modelResults(inference: Inference): ModelResult[] {
+  return [inference, ...(inference.other_models ?? [])].map((m) => ({
+    modelVersion: m.model_version,
+    classId: m.predicted_class_id,
+  }))
+}
+
 const buttonClass = 'rounded-xl border border-slate-900 px-5 py-2.5 font-medium hover:bg-white/50 disabled:opacity-50'
 
 function NoSample() {
@@ -36,6 +46,41 @@ function NoSample() {
         <ButtonLink to="/collect">{t.layout.navCollect}</ButtonLink>
       </div>
     </section>
+  )
+}
+
+function ModelResults({ results, expectedClassId }: { results: ModelResult[]; expectedClassId: number }) {
+  const { t } = useT()
+  const name = (version: string) =>
+    version.startsWith('offline_cnn')
+      ? t.result.modelOffline
+      : version.startsWith('online_bilstm')
+        ? t.result.modelOnline
+        : version
+  const correct = results.filter((r) => r.classId === expectedClassId)
+  const agreement =
+    correct.length === results.length
+      ? t.result.allModelsCorrect
+      : correct.length === 0
+        ? t.result.noModelCorrect
+        : t.result.onlyModelsCorrect(correct.map((r) => name(r.modelVersion)).join(', '))
+  return (
+    <div className="space-y-1">
+      <p>{t.result.recognized}</p>
+      <ul className="space-y-1">
+        {results.map((r) => {
+          const c = classById(r.classId)
+          const ok = r.classId === expectedClassId
+          return (
+            <li key={r.modelVersion}>
+              {name(r.modelVersion)}: <span className="font-kana text-2xl">{c.character}</span> ({c.romaji}){' '}
+              <span className={ok ? 'text-green-700' : 'text-red-700'}>{ok ? '✓' : '✗'}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-sm">{agreement}</p>
+    </div>
   )
 }
 
@@ -141,9 +186,13 @@ function Result({ state }: { state: ResultState }) {
       <p>
         {t.result.expected} <span className="font-kana text-2xl">{expected.character}</span> ({expected.romaji})
       </p>
-      <p>
-        {t.result.recognized} <span className="font-kana text-2xl">{predicted.character}</span> ({predicted.romaji})
-      </p>
+      {inference.other_models?.length ? (
+        <ModelResults results={modelResults(inference)} expectedClassId={expectedClassId} />
+      ) : (
+        <p>
+          {t.result.recognized} <span className="font-kana text-2xl">{predicted.character}</span> ({predicted.romaji})
+        </p>
+      )}
       <p className={`text-lg font-bold ${aiCorrect ? 'text-green-700' : 'text-red-700'}`}>
         {aiCorrect ? t.result.correct : t.result.incorrect}
       </p>

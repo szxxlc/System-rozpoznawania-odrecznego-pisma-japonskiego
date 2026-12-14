@@ -6,6 +6,10 @@
  */
 
 export type ClassId = number;
+export type TopK = {
+  class_id: ClassId;
+  score: number;
+}[];
 
 /**
  * One handwritten character with its full online trajectory. The client submits everything except 'inference', 'feedback' and 'review', which are added by the backend and never overwrite each other.
@@ -106,7 +110,7 @@ export interface HandwritingSample {
     japanese_level?: "none" | "beginner" | "intermediate" | "advanced" | "native" | null;
   } | null;
   /**
-   * Set by the backend once. Immutable afterwards.
+   * Set by the backend once. Immutable afterwards. The main model decides whether the writing counts as correct; other_models holds the results of further models run on the same sample.
    */
   inference?: {
     /**
@@ -119,11 +123,19 @@ export interface HandwritingSample {
      * Model score (e.g. softmax). Not a calibrated probability.
      */
     score?: number | null;
-    top_k?: {
-      class_id: ClassId;
-      score: number;
-    }[];
+    top_k?: TopK;
     latency_ms?: number | null;
+    /**
+     * Results of further models on the same sample, e.g. the online model next to the offline one. Optional.
+     */
+    other_models?: {
+      model_version: string;
+      predicted_class_id: ClassId;
+      predicted_character: string;
+      score?: number | null;
+      top_k?: TopK;
+      latency_ms?: number | null;
+    }[];
     created_at: string;
   } | null;
   /**
