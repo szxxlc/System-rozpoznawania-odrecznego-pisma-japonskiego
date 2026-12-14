@@ -141,6 +141,34 @@ describe('English rendering', () => {
       expect(screen.getByRole('link', { name: 'Next character' })).toHaveAttribute('href', '/write')
     })
 
+    it('shows what each of two models recognized', async () => {
+      consented()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) =>
+          url.endsWith('/predict')
+            ? Promise.resolve({
+                status: 200,
+                json: () =>
+                  Promise.resolve({
+                    model_version: 'offline_cnn-x',
+                    predicted_class_id: 4,
+                    predicted_character: 'x',
+                    other_models: [{ model_version: 'online_bilstm-y', predicted_class_id: 0, predicted_character: 'y' }],
+                    created_at: 'now',
+                  }),
+              })
+            : Promise.reject(new TypeError('network')),
+        ),
+      )
+      renderAt({ pathname: '/result', state }, 'en')
+      expect(await screen.findByText('Recognized correctly only by: Online model (pen movement).')).toBeInTheDocument()
+      expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+        'Offline model (image of the character): お (o) ✗',
+        'Online model (pen movement): あ (a) ✓',
+      ])
+    })
+
     it('without a sample offers the two modes', () => {
       consented()
       renderAt({ pathname: '/result', state: null }, 'en')

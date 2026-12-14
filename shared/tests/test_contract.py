@@ -68,3 +68,18 @@ def test_inconsistent_ai_marked_correct_is_rejected():
     record = load(EXAMPLES / "record.json")
     record["feedback"]["ai_marked_correct"] = True
     assert validate_sample(record) != []
+
+
+def test_other_models_are_optional_and_checked_against_the_class_set():
+    record = load(EXAMPLES / "record.json")
+    assert "other_models" not in record["inference"]
+    record["inference"]["other_models"] = [{
+        "model_version": "online_bilstm-test", "predicted_class_id": 1, "predicted_character": "い",
+        "score": 0.5, "top_k": [{"class_id": 1, "score": 0.5}], "latency_ms": 12.0}]
+    assert validate_sample(record) == []
+    record["inference"]["other_models"][0]["predicted_character"] = "あ"
+    assert any("other_models/0/predicted_character" in e for e in validate_sample(record))
+    record["inference"]["other_models"][0] |= {"predicted_class_id": 999}
+    assert validate_sample(record) != []
+    del record["inference"]["other_models"][0]["model_version"]
+    assert validate_sample(record) != []

@@ -37,7 +37,7 @@ def test_default_predictor_is_mock_and_satisfies_interface(monkeypatch):
 
 
 def test_unknown_predictor_is_rejected(monkeypatch):
-    monkeypatch.setenv("KANA_PREDICTOR", "online-bilstm")
+    monkeypatch.setenv("KANA_PREDICTOR", "online-lstm")
     with pytest.raises(ValueError):
         load_predictor()
 

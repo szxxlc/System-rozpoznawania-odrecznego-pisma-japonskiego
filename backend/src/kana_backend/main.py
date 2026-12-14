@@ -26,7 +26,7 @@ from kana_backend.writers import router as writers_router
 def create_app(settings: Settings | None = None, predictor: Predictor | None = None) -> FastAPI:
     settings = settings or Settings()
     # Passed explicitly: values from .env do not reach os.environ, which kana_ml reads.
-    predictor = predictor or load_predictor(settings.predictor)
+    predictor = predictor or load_predictor(settings.predictor, settings.model_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

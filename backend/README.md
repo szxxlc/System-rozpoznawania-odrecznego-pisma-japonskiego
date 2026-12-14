@@ -27,7 +27,8 @@ Skopiuj `.env.example` do `.env` i ustaw wartości (zmienne środowiskowe z pref
 | `KANA_DATA_DIR` | katalog na bazę `kana.sqlite3` (wymagana) |
 | `KANA_CORS_ORIGINS` | dozwolone originy frontendu, rozdzielone przecinkami (domyślnie brak) |
 | `KANA_MAX_BODY_BYTES` | limit rozmiaru żądania w bajtach (domyślnie 1048576) |
-| `KANA_PREDICTOR` | wybór predyktora z pakietu `kana-ml` (domyślnie `mock`; prawdziwy model w zadaniu #27) |
+| `KANA_PREDICTOR` | wybór predyktora z pakietu `kana-ml`: `mock` (domyślnie, atrapa) albo wytrenowane modele rozdzielone przecinkami, główny pierwszy: `offline_cnn`, `online_bilstm`, `offline_cnn,online_bilstm`. Główny model decyduje o wyniku „poprawnie/niepoprawnie”, pozostałe trafiają do `inference.other_models` |
+| `KANA_MODEL_DIR` | katalog z plikami modeli `<nazwa>.npz` (z `kana_ml.model_bundle`), np. `offline_cnn.npz`; musi leżeć poza repozytorium |
 | `KANA_FRONTEND_DIST` | katalog z zbudowanym frontendem (`frontend/dist`); gdy ustawiony, API serwuje aplikację pod tym samym originem (domyślnie puste = tylko API) |
 | `KANA_REVIEWER_TOKENS` | recenzenci panelu: pary `nazwa:token` rozdzielone przecinkami (domyślnie puste = panel wyłączony) |
 
