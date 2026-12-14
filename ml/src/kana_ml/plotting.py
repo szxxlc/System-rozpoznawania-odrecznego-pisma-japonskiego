@@ -9,6 +9,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # files only, no window
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 
 Record = dict[str, Any]
@@ -166,6 +167,59 @@ def plot_learning_curves(histories: dict[str, dict[str, list[float]]], best_epoc
     axes[0].set_ylabel("dokładność (top-1)", color=_INK)
     axes[0].set_ylim(0, 1)
     axes[0].legend(frameon=False, loc="upper left", fontsize=9)
+    fig.tight_layout()
+    return _save(fig, path)
+
+
+def plot_variant_accuracy(names: list[str], accuracies: list[list[float]], path: str | Path) -> Path:
+    """Top-1 accuracy of each variant: one dot per training run (seed), a vertical tick for the mean."""
+    _use_japanese_font()
+    fig, ax = plt.subplots(figsize=(8, 0.55 * len(names) + 1.0))
+    for row, values in enumerate(accuracies):
+        y = len(names) - 1 - row
+        ax.plot(values, [y] * len(values), "o", ms=8, color="#257de0", mec="white", mew=2, alpha=0.9)
+        mean = sum(values) / len(values)
+        ax.plot([mean, mean], [y - 0.28, y + 0.28], color=_INK, lw=2)
+        ax.text(mean, y + 0.32, f"{100 * mean:.1f}%".replace(".", ","), ha="center", va="bottom",
+                color=_INK, fontsize=8)
+    ax.set_yticks(range(len(names)), list(reversed(names)), color=_INK, fontsize=9)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(-0.6, len(names) - 0.2)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    ax.set_xlabel("dokładność top-1 na zbiorze testowym", color=_INK)
+    ax.grid(axis="x", color=_GRID)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    fig.tight_layout()
+    return _save(fig, path)
+
+
+def plot_device_accuracy(devices: list[str], series: dict[str, list[float | None]], path: str | Path) -> Path:
+    """Top-1 accuracy per input device for up to two models (horizontal grouped bars, value at the bar end)."""
+    _use_japanese_font()
+    colors = ["#257de0", "#f47230"]
+    fig, ax = plt.subplots(figsize=(8, 0.9 * len(devices) + 1.0))
+    height = 0.36
+    for k, ((name, values), color) in enumerate(zip(series.items(), colors)):
+        for i, v in enumerate(values):
+            if v is None:
+                continue
+            y = len(devices) - 1 - i + (height / 2 + 0.01) * (1 if k == 0 else -1)
+            ax.barh(y, v, height=height, color=color, edgecolor="white", linewidth=2,
+                    label=name if i == 0 else None)
+            ax.text(v + 0.01, y, f"{100 * v:.1f}%".replace(".", ","), va="center", color=_INK, fontsize=8)
+    ax.set_yticks(range(len(devices)), list(reversed(devices)), color=_INK)
+    ax.set_xlim(0, 1)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    ax.set_xlabel("dokładność top-1 na zbiorze testowym", color=_INK)
+    ax.grid(axis="x", color=_GRID)
+    ax.set_axisbelow(True)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.legend(frameon=False, loc="lower right", fontsize=9)
     fig.tight_layout()
     return _save(fig, path)
 

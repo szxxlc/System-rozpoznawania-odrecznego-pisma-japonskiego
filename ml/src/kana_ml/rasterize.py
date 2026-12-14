@@ -73,31 +73,41 @@ def _segments(strokes: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(starts), np.concatenate(ends)
 
 
-_SEGMENT_CHUNK = 128
-
-
-def _distance_to_segments(pix: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Distance from each pixel centre (P, 2) to the nearest of the segments a[i] -> b[i]."""
-    ab = b - a                                                             # (S, 2)
-    ab_len2 = np.einsum("ij,ij->i", ab, ab)
-    ap = pix[:, None, :] - a[None, :, :]                                   # (P, S, 2)
-    t = np.einsum("psk,sk->ps", ap, ab) / np.maximum(ab_len2, 1e-12)
-    t = np.where(ab_len2 > 0, np.clip(t, 0.0, 1.0), 0.0)
-    closest = a[None, :, :] + t[..., None] * ab[None, :, :]
-    return np.sqrt(((pix[:, None, :] - closest) ** 2).sum(axis=2)).min(axis=1)
+def _split_long_segments(a: np.ndarray, b: np.ndarray, max_len: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+    """Cut segments into collinear pieces of at most `max_len` pixels (the drawn shape does not change)."""
+    pieces = np.maximum(np.ceil(np.linalg.norm(b - a, axis=1) / max_len).astype(int), 1)
+    idx = np.repeat(np.arange(len(a)), pieces)
+    k = np.arange(len(idx)) - np.repeat(np.cumsum(pieces) - pieces, pieces)
+    f0, f1 = (k / pieces[idx])[:, None], ((k + 1) / pieces[idx])[:, None]
+    d = b[idx] - a[idx]
+    return a[idx] + f0 * d, a[idx] + f1 * d
 
 
 def rasterize(sample: dict[str, Any], config: OfflineConfig = OfflineConfig()) -> np.ndarray:
     """Grayscale image (size, size), float32 in [0, 1]: white character (1) on black background (0)."""
     a, b = _segments(_fit_to_image(drop_short_strokes(sample, config.min_stroke_length), config))
     n = config.size
-    ys, xs = np.mgrid[0:n, 0:n]
-    pix = np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], axis=1)           # pixel centres, (P, 2)
+    # Only pixels closer than `reach` to a segment get any ink. After cutting segments to <= 1 px,
+    # those pixels lie in a small window around each piece's start, so distances are computed
+    # exactly but only there (instead of every pixel against every segment).
+    reach = config.line_width / 2 + 0.5
+    a, b = _split_long_segments(a, b)
+    half = int(np.ceil(reach + 1.0))
+    offsets = np.arange(-half, half + 1)
+    ox, oy = np.meshgrid(offsets, offsets)
+    base = np.floor(a).astype(int)                                          # (S, 2)
+    px = base[:, 0:1] + ox.ravel()[None, :]                                 # (S, W)
+    py = base[:, 1:2] + oy.ravel()[None, :]
+    inside = (px >= 0) & (px < n) & (py >= 0) & (py < n)
+    cx, cy = px + 0.5, py + 0.5                                             # pixel centres
+    ab = b - a
+    ab_len2 = np.einsum("ij,ij->i", ab, ab)[:, None]
+    t = ((cx - a[:, 0:1]) * ab[:, 0:1] + (cy - a[:, 1:2]) * ab[:, 1:2]) / np.maximum(ab_len2, 1e-12)
+    t = np.where(ab_len2 > 0, np.clip(t, 0.0, 1.0), 0.0)
+    d = np.hypot(cx - (a[:, 0:1] + t * ab[:, 0:1]), cy - (a[:, 1:2] + t * ab[:, 1:2]))
 
-    dist = np.full(len(pix), np.inf)
-    for start in range(0, len(a), _SEGMENT_CHUNK):  # chunks keep memory bounded for long samples
-        dist = np.minimum(dist, _distance_to_segments(pix, a[start:start + _SEGMENT_CHUNK],
-                                                      b[start:start + _SEGMENT_CHUNK]))
+    dist = np.full(n * n, np.inf)
+    np.minimum.at(dist, (py * n + px)[inside], d[inside])
 
     # full intensity inside the line, linear 1-pixel falloff at the edge (anti-aliasing)
     img = np.clip(config.line_width / 2 + 0.5 - dist, 0.0, 1.0)

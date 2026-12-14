@@ -136,12 +136,18 @@ Przy kilku autorach podział można ustalić ręcznie (id autora lub jego jednoz
 - Domyślnie etykietą jest `review.verified_class_id` (tylko próbki zweryfikowane i oznaczone do treningu). `label_source="expected"` służy wyłącznie do wstępnych eksperymentów przed weryfikacją i jest zapisany w manifeście z ostrzeżeniem.
 - Autorzy są rozdzielani tak, żeby **w każdym zbiorze byli piszący każdym urządzeniem** (mysz / rysik / dotyk – wg urządzenia, którego autor użył najczęściej); jeśli się nie da, manifest zawiera ostrzeżenie. Wszystkie urządzenia trafiają do treningu, a wyniki raportujemy także osobno dla każdego urządzenia.
 - Mniej niż 3 autorów → błąd; mniej niż 2 autorów w którymś zbiorze → ostrzeżenie (wynik słabo mówi o nowych osobach).
+- `--label-source verified_or_expected`: etykieta z weryfikacji, gdy próbka jest zweryfikowana, w przeciwnym razie zadany znak (gdy zweryfikowana jest tylko część danych). Odrzucone i zweryfikowane jako nieprzydatne są pomijane; manifest zapisuje, ile etykiet jest każdego rodzaju (`label_kinds`), i ostrzega o niezweryfikowanych.
+- Domyślnie używane są tylko próbki z trybu zbierania (`collection`); w trybie ćwiczeń znak pisany jest z pamięci, więc zadany znak jest słabą etykietą (`--include-exercise`, by je dołączyć).
+- `--same-person ID ID` – dwa id autora należące (prawdopodobnie) do jednej osoby: zawsze trafiają do tego samego zbioru i liczą się jako jedna osoba (`writers`; liczba id w `writer_ids`). Opcję można powtórzyć.
 
 ## Trening modelu online (BiLSTM)
 
 ```bash
-.venv/Scripts/python -m kana_ml.train_online <źródło> --manifest <split.json> [--name online-bilstm] [--no-augment] [--max-epochs 150] [--seed 42]
+.venv/Scripts/python -m kana_ml.train_online <źródło> --manifest <split.json> [--name online-bilstm] [--no-augment] [--ablation none|no-dt|shuffled-order] [--monitor val_loss|val_accuracy] [--patience 15] [--max-epochs 150] [--seed 42]
 ```
+
+- **Ablacje** (`--ablation`): `no-dt` – bez cechy czasu między punktami, `shuffled-order` – kreski w losowej kolejności (czas przebudowany tak, by mówił tylko o tempie wewnątrz kreski). Mówią, ile modelowi online daje informacja, której obraz nie ma.
+- `--monitor val_accuracy` – wczesne zatrzymanie i zmniejszanie lr według dokładności walidacyjnej zamiast straty (przy małym zbiorze strata rośnie przez nadmierną pewność, choć dokładność jeszcze się poprawia).
 
 - **Model** (`kana_ml.online_model`): 2 warstwy dwukierunkowego LSTM po 64 jednostki, dropout 0,3, średnia po prawdziwych punktach (maska – zawartość paddingu nie wpływa na wynik), softmax na wszystkie 92 klasy.
 - **Trening** (`kana_ml.train_online`): Adam (lr 0,001), batch 32, do 150 epok; wczesne zatrzymanie na stracie walidacyjnej (cierpliwość 15, powrót do najlepszych wag) i zmniejszanie lr ×0,5 po 5 epokach bez poprawy; stały seed. Zbiór testowy z manifestu **nie jest tu używany** (ewaluacja: #20).
@@ -151,6 +157,34 @@ Przy kilku autorach podział można ustalić ręcznie (id autora lub jego jednoz
   - `history.json` – strata, dokładność i lr w kolejnych epokach,
   - `summary.json` – **czas treningu**, liczba epok, najlepsza epoka, wynik walidacyjny, liczba parametrów, wersje bibliotek i sprzęt,
   - `model.keras` – model z najlepszej epoki.
+
+## Trening modelu offline (CNN)
+
+```bash
+.venv/Scripts/python -m kana_ml.train_offline <źródło> --manifest <split.json> [--name offline-cnn] [--no-augment] [--monitor val_loss|val_accuracy] [--patience 15] [--max-epochs 150] [--seed 42]
+```
+
+- **Model** (`kana_ml.offline_model`): CNN z pracy inżynierskiej (bloki konwolucja 3×3 + ReLU → max-pooling 2×2 → dropout) przeskalowany do obrazów 64×64: 4 bloki po 32, 64, 128, 256 filtrów (padding `same`, żeby cienkie linie przy krawędzi nie znikały), dropout 0,3 po bloku i 0,5 przed klasyfikatorem, softmax na 92 klasy.
+- **Ten sam trening co online** (`kana_ml.training`): optymalizator, wczesne zatrzymanie, harmonogram lr, ziarno i zapis eksperymentu są wspólne.
+- **Ta sama augmentacja:** trajektoria jest zniekształcana przez `augment_sample` (te same ziarna co w modelu online) i dopiero potem rasteryzowana, więc oba modele widzą identycznie zniekształcone znaki i różnią się tylko reprezentacją wejścia.
+
+## Całe badanie jedną komendą
+
+`kana_ml.pipeline` robi podział, trenuje model online i offline dla kilku ziaren losowania oraz ablacje online, ocenia każdy model na zbiorze testowym i tworzy porównanie:
+
+```bash
+.venv/Scripts/python -X utf8 -m kana_ml.pipeline <źródło> --name km4 --label-source verified_or_expected --assign <id>=val <id>=test ... [--same-person <id> <id>] [--seeds 1 2 3] [--ablations no-dt shuffled-order]
+```
+
+- Domyślnie: 3 ziarna, ablacje `no-dt` i `shuffled-order`, augmentacja, `--monitor val_accuracy`, `--patience 25`. Najpierw trenowana jest para główna (online + offline) dla wszystkich ziaren, potem ablacje.
+- Wynik w `ml/experiments/<data-czas>-<nazwa>/`: `pipeline.json` (ustawienia), `split.json`, `runs/` (eksperymenty z `evaluation-test/`), `comparison/`.
+- Przerwane badanie: `--resume ml/experiments/<badanie>` – gotowe treningi zostają, przerwany jest odkładany (`*.failed-N`) i powtarzany.
+- Samo porównanie gotowych eksperymentów: `python -m kana_ml.compare <eksperyment> ... --out <katalog>`. Wymaga, by wszystkie były ocenione na tych samych próbkach (ten sam manifest). Zapisuje:
+  - `variants.csv`, `tabela-porownanie.tex` – top-1 (średnia ± odchylenie po ziarnach), top-5, macro-F1, czas treningu i predykcji, liczba parametrów,
+  - `by_device.csv`, `tabela-urzadzenia.tex` – dokładność według urządzenia,
+  - `pairs.csv`, `tabela-pary.tex` – jak często model online i offline mylą podobnie wyglądające pary (np. へ/ヘ, シ/ツ, ソ/ン),
+  - `mcnemar.csv`, `tabela-mcnemar.tex` – test McNemara (dokładny) online vs offline na tych samych próbkach, osobno dla każdego ziarna,
+  - rysunki bez tytułów i `PODPISY.md` z blokami `figure` w LaTeX.
 
 ## Ewaluacja
 

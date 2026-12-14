@@ -2,7 +2,7 @@
 
 `compute_metrics` works on labels and predicted probabilities only, so online and
 offline models are scored by exactly the same code. `evaluate_experiment` runs a
-saved experiment (written by `kana_ml.train_online`) on one split of its manifest
+saved experiment (written by `kana_ml.train_online` or `kana_ml.train_offline`) on one split of its manifest
 and stores everything next to the model:
 
     <experiment>/evaluation-<split>/
@@ -156,7 +156,23 @@ def _online_predictor(exp_dir: Path, config: dict[str, Any]) -> tuple[Any, Calla
     return model, predict
 
 
-PREDICTORS = {"online_bilstm": _online_predictor}
+def _offline_predictor(exp_dir: Path, config: dict[str, Any]) -> tuple[Any, Callable[[list[dict[str, Any]]], np.ndarray]]:
+    import keras
+
+    from kana_ml.rasterize import OfflineConfig, build_offline_dataset
+
+    raster = OfflineConfig(**{k: v for k, v in config["preprocessing"].items() if k != "fingerprint"})
+    if raster.fingerprint != config["preprocessing"]["fingerprint"]:
+        raise ValueError("rasterization config does not reproduce the fingerprint stored with the experiment")
+    model = keras.models.load_model(exp_dir / "model.keras")
+
+    def predict(samples: list[dict[str, Any]]) -> np.ndarray:
+        return np.asarray(model.predict_on_batch({"image": build_offline_dataset(samples, raster)}))
+
+    return model, predict
+
+
+PREDICTORS = {"online_bilstm": _online_predictor, "offline_cnn": _offline_predictor}
 
 
 def _timing(predict: Callable[[list[dict[str, Any]]], np.ndarray], samples: list[dict[str, Any]],
@@ -264,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     from kana_ml.samples import load_samples
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("experiment", help="experiment directory written by kana_ml.train_online")
+    parser.add_argument("experiment", help="experiment directory written by kana_ml.train_online or kana_ml.train_offline")
     parser.add_argument("source", help="backend SQLite file, export directory or .jsonl file")
     parser.add_argument("--split", default="test", choices=("train", "val", "test"))
     parser.add_argument("--manifest", help="split manifest; default: the one recorded in the experiment config")
