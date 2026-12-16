@@ -73,6 +73,7 @@ record["inference"] = prediction.to_inference()
 - `KANA_PREDICTOR=mock` – `MockPredictor`: **nie jest klasyfikatorem**, nie patrzy na kreski. Zwraca oczekiwany znak z prawdopodobieństwem 0,8, w przeciwnym razie losowy inny; wynik zależy od `sample_id` (ta sama próbka → ta sama odpowiedź). `model_version = "mock"`, więc aplikacja może to wyraźnie pokazać.
 - `KANA_PREDICTOR=offline_cnn`, `online_bilstm` albo `offline_cnn,online_bilstm` + `KANA_MODEL_DIR=<katalog>` – `BundlePredictor`: wytrenowany model (CNN offline albo BiLSTM online) liczony **samym NumPy** z pliku `<katalog>/<nazwa>.npz` (bez TensorFlow, więc działa na Raspberry Pi). Używa dokładnie preprocessingu z treningu (sprawdzany odciskiem), odrzuca model wytrenowany na innej liście klas niż `classes.json`, zwraca top-3 i mierzy czas predykcji (`latency_ms`); `model_version` zapisuje się przy każdej predykcji. Bez plików modeli backend nie wystartuje.
 - Kilka modeli naraz (`MultiPredictor`): pierwszy na liście jest główny i to on decyduje, czy znak uznano za poprawny; wyniki pozostałych zapisują się obok, w `inference.other_models`.
+- `KANA_PREDICTOR=fusion` + `KANA_MODEL_DIR` (oba pliki) + `KANA_FUSION_WEIGHT=<w>` – `FusionPredictor`: połączenie obu modeli, `p = w · p_CNN + (1 − w) · p_BiLSTM` (domyślnie `w = 0,5`). Wynik połączony jest główny i decyduje o „poprawnie/niepoprawnie”; wyniki CNN i BiLSTM zapisują się w `inference.other_models`, więc aplikacja pokazuje, która sieć rozpoznała znak. Wagę dobiera `kana_ml.fusion` na zbiorze walidacyjnym (`app.json`).
 - Plik modelu tworzy się z eksperymentu (na komputerze z TensorFlow); testy sprawdzają, że wersja NumPy daje te same prawdopodobieństwa co Keras (dla obu modeli):
 
   ```bash
@@ -194,6 +195,17 @@ Przy kilku autorach podział można ustalić ręcznie (id autora lub jego jednoz
   - `pairs.csv`, `tabela-pary.tex` – jak często model online i offline mylą podobnie wyglądające pary (np. へ/ヘ, シ/ツ, ソ/ン),
   - `mcnemar.csv`, `tabela-mcnemar.tex` – test McNemara (dokładny) online vs offline na tych samych próbkach, osobno dla każdego ziarna,
   - rysunki bez tytułów i `PODPISY.md` z blokami `figure` w LaTeX.
+
+### Fuzja modeli
+
+`kana_ml.fusion` łączy model offline i online z tego samego ziarna (średnia ważona prawdopodobieństw) i ocenia połączenie na zbiorze testowym:
+
+```bash
+.venv/Scripts/python -X utf8 -m kana_ml.fusion ml/experiments/<badanie> <źródło> [--out <katalog>]
+```
+
+- Wagę CNN `w` (siatka 0, 0,05, …, 1) wybiera najmniejsza strata logarytmiczna na **zbiorze walidacyjnym**; zbiór testowy służy tylko do oceny.
+- Wynik w `<badanie>/fusion/`: `seeds.csv` (waga, dokładność na walidacji i teście, McNemar fuzja vs CNN), `variants.csv` i `tabela-fuzja.tex` (CNN, BiLSTM, fuzja, fuzja z wagą 0,5 i górna granica: odsetek próbek, które rozpoznał choć jeden model), `pairs.csv` (pary podobnych znaków), `app.json` (waga dla pary modeli wyeksportowanej do aplikacji: najlepsze na walidacji) oraz `probabilities.npz`.
 
 ## Ewaluacja
 

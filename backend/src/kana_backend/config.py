@@ -48,8 +48,11 @@ class Settings(BaseSettings):
     data_dir: Path
     cors_origins: Annotated[list[str], NoDecode, BeforeValidator(_split_csv)] = []
     max_body_bytes: int = Field(default=1_048_576, gt=0)
-    # "mock" or trained models separated by commas, main model first: "offline_cnn,online_bilstm".
+    # "mock", "fusion" (both models averaged) or trained models separated by commas,
+    # main model first: "offline_cnn,online_bilstm".
     predictor: str = "mock"
+    # Weight of the offline CNN in the fusion, chosen on the validation split (kana_ml.fusion).
+    fusion_weight: float = Field(default=0.5, ge=0.0, le=1.0)
     # Directory with <name>.npz model files (kana_ml.model_bundle) for the trained predictors;
     # kept outside the repository copy, which every deploy replaces.
     model_dir: Path | None = None
