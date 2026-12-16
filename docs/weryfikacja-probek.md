@@ -21,8 +21,8 @@ Przycisk powodu wpisuje do notatki jedno z trzech słów.
 1. **`nieczytelny`**: liczba kresek się zgadza, ale kształt jednej lub kilku kresek odbiega od wzorca tak bardzo, że znak trudno rozpoznać. Na przykład kreska jest mocno zawinięta albo zakrzywiona tam, gdzie wzorzec ma prosty odcinek lub łagodny łuk, ma dodatkową pętlę albo haczyk, albo jest wyraźnie za krótka lub za długa.
 2. **`kolejność/kierunek`**: kształt jest poprawny, ale kreski napisano w innej kolejności lub w przeciwnym kierunku niż na diagramie. Taka próbka wygląda dobrze jako obraz, jednak w danych online opisuje inny ruch pisaka. Ponieważ oba modele (online i offline) są trenowane i oceniane na tych samych próbkach, odrzuca się ją dla obu.
 3. **`inne`**: pozostałe powody, w szczególności:
-   - liczba kresek nie zgadza się ze wzorcem (autor dodał albo pominął kreskę),
-   - zamiast znaku są bazgroły,
+   - liczba kresek nie zgadza się ze wzorcem: autor dodał albo pominął kreskę, albo połączył dwie kreski w jedną,
+   - zapis nie jest próbą napisania znaku (przypadkowe linie lub kształty niezwiązane ze wzorcem),
    - próbka ma jednocześnie dwa z powyższych problemów (np. jest nieczytelna i napisana w złej kolejności). Wtedy wybiera się `inne`, a nie jeden z nich.
 
 ## Co nie jest powodem odrzucenia
