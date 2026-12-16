@@ -18,12 +18,12 @@ Przy wątpliwościach próbkę się odrzuca. Lepiej stracić jedną poprawną pr
 
 Przycisk powodu wpisuje do notatki jedno z trzech słów.
 
-1. **`nieczytelny`**: zapisu nie da się jednoznacznie odczytać jako zadanego znaku (ani jako innego znaku z zestawu). Na przykład:
-   - brakuje kreski albo jest dodatkowa kreska, która zmienia znak,
-   - proporcje lub położenie kresek są tak zniekształcone, że znak przypomina inny (np. ソ i ン, シ i ツ, ね i れ),
-   - zapis jest urwany albo kreski się nakładają.
+1. **`nieczytelny`**: liczba kresek się zgadza, ale kształt jednej lub kilku kresek odbiega od wzorca tak bardzo, że znak trudno rozpoznać. Na przykład kreska jest mocno zawinięta albo zakrzywiona tam, gdzie wzorzec ma prosty odcinek lub łagodny łuk, ma dodatkową pętlę albo haczyk, albo jest wyraźnie za krótka lub za długa.
 2. **`kolejność/kierunek`**: kształt jest poprawny, ale kreski napisano w innej kolejności lub w przeciwnym kierunku niż na diagramie. Taka próbka wygląda dobrze jako obraz, jednak w danych online opisuje inny ruch pisaka. Ponieważ oba modele (online i offline) są trenowane i oceniane na tych samych próbkach, odrzuca się ją dla obu.
-3. **`inne`**: pozostałe przypadki, które nie pasują do powyższych, np. przypadkowe lub puste kreski zamiast znaku, kilka znaków w jednym polu, zapis wyraźnie testowy.
+3. **`inne`**: pozostałe powody, w szczególności:
+   - liczba kresek nie zgadza się ze wzorcem (autor dodał albo pominął kreskę),
+   - zamiast znaku są bazgroły,
+   - próbka ma jednocześnie dwa z powyższych problemów (np. jest nieczytelna i napisana w złej kolejności). Wtedy wybiera się `inne`, a nie jeden z nich.
 
 ## Co nie jest powodem odrzucenia
 
