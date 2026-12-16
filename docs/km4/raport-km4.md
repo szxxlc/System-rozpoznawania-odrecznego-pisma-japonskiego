@@ -147,6 +147,26 @@ Oprócz porównania sprawdzono, czy połączenie obu modeli daje coś więcej ni
 
 Fuzja jest dostępna w aplikacji. Na ekranie wyniku widać wynik fuzji i osobno, co rozpoznał każdy model. Para modeli przygotowana do wdrożenia (CNN seed 3, BiLSTM seed 10) ma wagę 0,9 i na teście 95,3%.
 
+### Modele w aplikacji
+
+W ćwiczeniu (`/write`) wynik pokazuje trzy wiersze: fuzję, która decyduje o ocenie „Poprawnie/Niepoprawnie”, oraz osobno model offline i online. Pod nimi jest zdanie, który model rozpoznał zadany znak. Użytkownik nadal może zmienić ocenę. W panelu recenzji szczegóły próbki pokazują wynik fuzji z prawdopodobieństwem, najlepsze klasy i wynik każdego modelu z jego wersją.
+
+Model nie działa w trybie zbierania danych: tam aplikacja nie pokazuje wyniku, żeby nie wpływać na sposób pisania.
+
+Zrzuty wykonano na lokalnej kopii aplikacji z wdrażanymi modelami (fuzja, waga 0,9) i testową bazą danych. Znaki narysowano skryptem po kształtach wzorców KanjiVG, dlatego kreski są bardziej regularne niż w prawdziwym piśmie. W przypadku „tylko model offline” kreski narysowano w odwrotnej kolejności, a w przypadku „żaden model” narysowano マ zamiast ア.
+
+| Oba modele poprawnie | Tylko model offline | Żaden model |
+|---|---|---|
+| ![](wynik-oba-poprawnie.png) | ![](wynik-tylko-offline.png) | ![](wynik-zaden.png) |
+
+| Panel – lista | Panel – szczegóły próbki |
+|---|---|
+| ![](panel-lista.png) | ![](panel-szczegoly.png) |
+
+| Telefon – pisanie | Telefon – wynik |
+|---|---|
+| ![](telefon-pisanie.png) | ![](telefon-wynik.png) |
+
 ### 9. Interpretacja
 
 <!-- TODO (Paulina): sprawdzić, czy zgadzasz się z tymi hipotezami i ich kolejnością. -->
