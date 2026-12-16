@@ -4,7 +4,7 @@ Stan: 16.12.2026. Projekt MOMO rozpoznaje 92 podstawowe znaki kana (46 hiragana 
 
 ## Architektura i aplikacja
 
-Architektura z KM III się nie zmieniła: frontend React/Vite/TypeScript, FastAPI z bazą SQLite, wspólny kontrakt `shared` i lokalny moduł ML. Aplikacja działa na Raspberry Pi jako usługa systemd, dostępna przez Cloudflare Tunnel ([wdrożenie](../wdrozenie.md)). Nowe jest to, że backend zamiast atrapy może używać wytrenowanych modeli.
+Architektura z KM III się nie zmieniła: frontend React/Vite/TypeScript, FastAPI z bazą SQLite, wspólny kontrakt `shared` i lokalny moduł ML. Aplikacja działa na Raspberry Pi jako usługa systemd, dostępna przez Cloudflare Tunnel ([wdrożenie](../wdrozenie.md)). Nowe jest to, że backend zamiast atrapy używa wytrenowanych modeli.
 
 **Zmiany od KM III:**
 - **Modele w aplikacji (#27, #91):** backend liczy CNN, BiLSTM albo ich fuzję samym NumPy, z plików `.npz` wyeksportowanych po treningu, bez TensorFlow. Dzięki temu modele działają na Raspberry Pi. Każda predykcja zapisuje wersję modelu i czas predykcji. Opis ekranów: sekcja 8.
@@ -13,7 +13,7 @@ Architektura z KM III się nie zmieniła: frontend React/Vite/TypeScript, FastAP
 - **Panel recenzji:** tryb szybkiej weryfikacji, w którym próbki są pogrupowane według zadanego znaku (#80), oraz eksport zbioru do ZIP z historią eksportów (#79).
 - **Moduł ML:** filtr mikrokresek, ręczny przydział osób do zbiorów (#84), model CNN, ablacje online i całe badanie uruchamiane jednym poleceniem (#88).
 
-Na produkcji wytrenowane modele zostaną włączone po skopiowaniu plików modeli na Raspberry Pi (#87). Do tego czasu wdrożona aplikacja używa atrapy predyktora.
+Wdrożona aplikacja używa fuzji tej samej pary modeli, która jest opisana w sekcji 8 (waga CNN 0,9). Pliki modeli nie są w repozytorium, więc skopiowano je na Raspberry Pi ręcznie (#87).
 
 ### Obieg danych i Human-in-the-Loop
 
@@ -25,7 +25,7 @@ Na produkcji wytrenowane modele zostaną włączone po skopiowaniu plików model
 
 Zadany znak, predykcja, ocena użytkownika i zweryfikowana etykieta są zapisywane osobno. Dzięki temu w KM IV można było zastąpić etykiety z KM III (znak zadany) etykietami z weryfikacji. Panel pozwala też wyszukać próbki, w których użytkownik zmienił ocenę modelu.
 
-Na KM IV ocena użytkownika nie była jeszcze wykorzystana w treningu. Ćwiczenie z prawdziwym modelem będzie dostępne na produkcji dopiero po wdrożeniu modeli, a w zbieraniu danych model celowo nie działa.
+Na KM IV ocena użytkownika nie była jeszcze wykorzystana w treningu. Dane zbierano w trybie zbierania danych, w którym model celowo nie działa, a ćwiczenie z prawdziwym modelem jest dostępne dopiero od wdrożenia modeli.
 
 ### Prywatność i wykorzystanie próbek
 
