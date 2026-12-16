@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from kana_ml.class_set import load_class_set
-from kana_ml.inference import BundlePredictor, MultiPredictor, Predictor, load_predictor
+from kana_ml.inference import BundlePredictor, FusionPredictor, MultiPredictor, Predictor, load_predictor
 from kana_ml.model_bundle import BUNDLE_FORMAT, NumpyBiLSTM, NumpyCNN, load_bundle
 from kana_ml.preprocessing import OnlineConfig
 from kana_ml.rasterize import OfflineConfig
@@ -136,6 +136,46 @@ def test_load_predictor_reads_named_files_from_the_model_dir(tmp_path, monkeypat
         load_predictor("offline_cnn", tmp_path / "x")
     with pytest.raises(FileNotFoundError):
         load_predictor("online_bilstm", tmp_path / "missing")
+
+
+def test_fusion_averages_both_models_and_keeps_them_as_others(tmp_path):
+    cnn, lstm = BundlePredictor(random_cnn_bundle(tmp_path / "c.npz")), BundlePredictor(random_bundle(tmp_path / "m.npz"))
+    fusion = FusionPredictor(cnn, lstm, weight=0.7)
+    assert isinstance(fusion, Predictor)
+    assert fusion.model_version == "fusion-w0.70-offline_cnn-test+online_bilstm-test"
+    expected = 0.7 * cnn.predict_proba(SUBMISSION) + 0.3 * lstm.predict_proba(SUBMISSION)
+    prediction = fusion.predict(copy.deepcopy(SUBMISSION))
+    assert prediction.predicted_class_id == int(np.argmax(expected))
+    assert prediction.score == pytest.approx(float(expected.max()), abs=1e-4)
+    inference = prediction.to_inference()
+    assert [o["model_version"] for o in inference["other_models"]] == ["offline_cnn-test", "online_bilstm-test"]
+    assert inference["other_models"][1]["predicted_class_id"] == lstm.predict(SUBMISSION).predicted_class_id
+    assert validate_sample(SUBMISSION | {"inference": inference}) == []
+    assert FusionPredictor(cnn, lstm, 1.0).predict(SUBMISSION).predicted_class_id == cnn.predict(SUBMISSION).predicted_class_id
+    with pytest.raises(ValueError, match="offline_cnn and an online_bilstm"):
+        FusionPredictor(lstm, cnn)
+    with pytest.raises(ValueError, match="weight"):
+        FusionPredictor(cnn, lstm, 1.5)
+
+
+def test_load_predictor_builds_the_fusion_from_both_files(tmp_path, monkeypatch):
+    monkeypatch.delenv("KANA_FUSION_WEIGHT", raising=False)
+    random_bundle(tmp_path / "online_bilstm.npz")
+    random_cnn_bundle(tmp_path / "offline_cnn.npz")
+    fusion = load_predictor("fusion", tmp_path)
+    assert isinstance(fusion, FusionPredictor) and fusion.weight == 0.5
+    assert load_predictor("fusion", tmp_path, 0.65).weight == 0.65
+    monkeypatch.setenv("KANA_FUSION_WEIGHT", "0.8")
+    assert load_predictor("fusion", tmp_path).weight == 0.8
+    monkeypatch.setenv("KANA_FUSION_WEIGHT", "dużo")
+    with pytest.raises(ValueError, match="KANA_FUSION_WEIGHT"):
+        load_predictor("fusion", tmp_path)
+    with pytest.raises(ValueError, match="Unknown predictor"):
+        load_predictor("fusion,online_bilstm", tmp_path)
+    (tmp_path / "only_cnn").mkdir()
+    random_cnn_bundle(tmp_path / "only_cnn" / "offline_cnn.npz")
+    with pytest.raises(FileNotFoundError):
+        load_predictor("fusion", tmp_path / "only_cnn", 0.5)
 
 
 def test_numpy_model_matches_keras(tmp_path):

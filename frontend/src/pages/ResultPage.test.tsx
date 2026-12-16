@@ -125,6 +125,30 @@ describe('ResultPage', () => {
       renderResult()
       expect(await screen.findByText('Żaden model nie rozpoznał zadanego znaku.')).toBeInTheDocument()
     })
+
+    it('with the fusion as main model, shows it first and counts only the two networks', async () => {
+      mockApi({
+        status: 200,
+        body: {
+          model_version: 'fusion-w0.60-offline_cnn-x+online_bilstm-y',
+          predicted_class_id: 0,
+          predicted_character: 'x',
+          other_models: [
+            { model_version: 'offline_cnn-x', predicted_class_id: 4, predicted_character: 'x' },
+            { model_version: 'online_bilstm-y', predicted_class_id: 0, predicted_character: 'y' },
+          ],
+          created_at: 'now',
+        },
+      })
+      renderResult()
+      expect(await screen.findByText('Zadany znak rozpoznał tylko: Model online (ruch pisaka).')).toBeInTheDocument()
+      expect(rows()).toEqual([
+        'Połączenie obu modeli: あ (a) ✓',
+        'Model offline (obraz znaku): お (o) ✗',
+        'Model online (ruch pisaka): あ (a) ✓',
+      ])
+      expect(screen.getByText('✓ Poprawnie')).toBeInTheDocument()
+    })
   })
 
   it('has no test-version note for a real model', async () => {

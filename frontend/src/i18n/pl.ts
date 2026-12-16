@@ -140,6 +140,7 @@ export const pl = {
     feedbackTaken: 'Ocena tej próbki została już zapisana.',
     passed: 'Zaliczone',
     failed: 'Niezaliczone',
+    modelFusion: 'Połączenie obu modeli',
     modelOffline: 'Model offline (obraz znaku)',
     modelOnline: 'Model online (ruch pisaka)',
     allModelsCorrect: 'Oba modele rozpoznały zadany znak.',

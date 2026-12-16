@@ -23,7 +23,7 @@ type Decision =
   | { status: 'taken' } // a different decision is already stored
   | { status: 'done'; markedCorrect: boolean }
 
-/** What every model recognized: the main model first, then `other_models`. */
+/** What every model recognized: the main model (possibly the fusion of both) first, then `other_models`. */
 type ModelResult = { modelVersion: string; classId: number }
 
 function modelResults(inference: Inference): ModelResult[] {
@@ -52,14 +52,18 @@ function NoSample() {
 function ModelResults({ results, expectedClassId }: { results: ModelResult[]; expectedClassId: number }) {
   const { t } = useT()
   const name = (version: string) =>
-    version.startsWith('offline_cnn')
-      ? t.result.modelOffline
-      : version.startsWith('online_bilstm')
-        ? t.result.modelOnline
-        : version
-  const correct = results.filter((r) => r.classId === expectedClassId)
+    version.startsWith('fusion')
+      ? t.result.modelFusion
+      : version.startsWith('offline_cnn')
+        ? t.result.modelOffline
+        : version.startsWith('online_bilstm')
+          ? t.result.modelOnline
+          : version
+  // The agreement line is about the single networks; a fusion of them is listed but not counted.
+  const networks = results.filter((r) => !r.modelVersion.startsWith('fusion'))
+  const correct = networks.filter((r) => r.classId === expectedClassId)
   const agreement =
-    correct.length === results.length
+    correct.length === networks.length
       ? t.result.allModelsCorrect
       : correct.length === 0
         ? t.result.noModelCorrect

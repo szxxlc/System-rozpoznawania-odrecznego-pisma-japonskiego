@@ -136,6 +136,7 @@ export const en: Dict = {
     feedbackTaken: 'The rating of this sample has already been saved.',
     passed: 'Passed',
     failed: 'Not passed',
+    modelFusion: 'Both models combined',
     modelOffline: 'Offline model (image of the character)',
     modelOnline: 'Online model (pen movement)',
     allModelsCorrect: 'Both models recognized the character.',

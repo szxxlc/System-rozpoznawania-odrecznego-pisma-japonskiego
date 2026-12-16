@@ -4,7 +4,8 @@ The backend only depends on `Predictor` and `load_predictor()`. The mock and the
 trained models (`offline_cnn`, `online_bilstm`: NumPy model files from
 `kana_ml.model_bundle`) are interchangeable without any change in the API. Several
 trained models can run side by side (`MultiPredictor`): the first one is the main
-model, the others are stored next to it in `inference.other_models`.
+model, the others are stored next to it in `inference.other_models`. `FusionPredictor`
+averages both models; the fused result is the main one and both models go to `other_models`.
 """
 from __future__ import annotations
 
@@ -150,20 +151,28 @@ class BundlePredictor:
 
         return rasterize(sample, self.preprocessing)
 
+    def predict_proba(self, sample: dict[str, Any]) -> np.ndarray:
+        return self.model.predict_proba(self._model_input(sample))
+
     def predict(self, sample: dict[str, Any]) -> Prediction:
         start = time.perf_counter()
-        probs = self.model.predict_proba(self._model_input(sample))
-        active = set(self.class_set.active_ids)
-        ranked = [int(i) for i in np.argsort(-probs, kind="stable") if int(i) in active][: self.top_k]
-        best = ranked[0]
-        return Prediction(
-            predicted_class_id=best,
-            predicted_character=self.class_set.by_id(best).character,
-            score=round(float(probs[best]), 4),
-            top_k=[(i, round(float(probs[i]), 4)) for i in ranked],
-            model_version=self.model_version,
-            latency_ms=round((time.perf_counter() - start) * 1000, 3),
-        )
+        probs = self.predict_proba(sample)
+        return _ranked_prediction(probs, self.class_set, self.top_k, self.model_version, start)
+
+
+def _ranked_prediction(probs: np.ndarray, class_set: ClassSet, top_k: int, model_version: str,
+                       start: float) -> Prediction:
+    active = set(class_set.active_ids)
+    ranked = [int(i) for i in np.argsort(-probs, kind="stable") if int(i) in active][:top_k]
+    best = ranked[0]
+    return Prediction(
+        predicted_class_id=best,
+        predicted_character=class_set.by_id(best).character,
+        score=round(float(probs[best]), 4),
+        top_k=[(i, round(float(probs[i]), 4)) for i in ranked],
+        model_version=model_version,
+        latency_ms=round((time.perf_counter() - start) * 1000, 3),
+    )
 
 
 class MultiPredictor:
@@ -181,31 +190,82 @@ class MultiPredictor:
         return replace(main, others=tuple(others))
 
 
+class FusionPredictor:
+    """Late fusion: weighted average of the offline CNN and online BiLSTM probabilities.
+
+    The fused result is the main prediction; both single models are kept in `Prediction.others`
+    (offline first), so the app can show which network was right. `weight` is the share of the
+    CNN, chosen on the validation split by `kana_ml.fusion`."""
+
+    def __init__(self, offline: BundlePredictor, online: BundlePredictor, weight: float = 0.5):
+        if (offline.kind, online.kind) != ("offline_cnn", "online_bilstm"):
+            raise ValueError(f"fusion needs an offline_cnn and an online_bilstm model, got {offline.kind!r} "
+                             f"and {online.kind!r}")
+        if not 0.0 <= weight <= 1.0:
+            raise ValueError("fusion weight must be in [0, 1]")
+        self.offline, self.online, self.weight = offline, online, weight
+        self.class_set = offline.class_set
+        self.top_k = offline.top_k
+        self.model_version = f"fusion-w{weight:.2f}-{offline.model_version}+{online.model_version}"
+
+    def predict(self, sample: dict[str, Any]) -> Prediction:
+        start = time.perf_counter()
+        singles, probs = [], []
+        for model in (self.offline, self.online):
+            t0 = time.perf_counter()
+            p = model.predict_proba(sample)
+            probs.append(p)
+            singles.append(_ranked_prediction(p, model.class_set, model.top_k, model.model_version, t0))
+        fused = self.weight * probs[0] + (1.0 - self.weight) * probs[1]
+        main = _ranked_prediction(fused, self.class_set, self.top_k, self.model_version, start)
+        return replace(main, others=tuple(singles))
+
+
 MODEL_DIR_ENV = "KANA_MODEL_DIR"
+FUSION_WEIGHT_ENV = "KANA_FUSION_WEIGHT"
 TRAINED_MODELS = ("offline_cnn", "online_bilstm")
+FUSION = "fusion"
 
 
-def load_predictor(names: str | None = None, model_dir: str | Path | None = None) -> Predictor:
+def load_predictor(names: str | None = None, model_dir: str | Path | None = None,
+                   fusion_weight: float | str | None = None) -> Predictor:
     """Create the predictor selected by `names` or KANA_PREDICTOR (default: mock).
 
     `names` is one name or a comma-separated list of trained models, the main model first,
-    e.g. "offline_cnn,online_bilstm". Every trained model is read from `<model_dir>/<name>.npz`
-    (`model_dir` or KANA_MODEL_DIR), a file exported by `kana_ml.model_bundle`."""
+    e.g. "offline_cnn,online_bilstm", or "fusion" (both models, averaged with the CNN weight
+    `fusion_weight` or KANA_FUSION_WEIGHT, default 0.5). Every trained model is read from
+    `<model_dir>/<name>.npz` (`model_dir` or KANA_MODEL_DIR), a file exported by `kana_ml.model_bundle`."""
     names = (names or os.environ.get(PREDICTOR_ENV) or "mock").strip().lower()
     selected = [n.strip() for n in names.split(",") if n.strip()]
     if selected == ["mock"]:
         return MockPredictor()
+    if selected == [FUSION]:
+        model_dir = _model_dir(names, model_dir)
+        weight = fusion_weight if fusion_weight is not None else os.environ.get(FUSION_WEIGHT_ENV, "0.5")
+        try:
+            weight = float(weight)
+        except ValueError:
+            raise ValueError(f"{FUSION_WEIGHT_ENV} must be a number in [0, 1], got {weight!r}") from None
+        offline, online = (_trained(model_dir, name) for name in TRAINED_MODELS)
+        return FusionPredictor(offline, online, weight)
     unknown = [n for n in selected if n not in TRAINED_MODELS]
     if unknown or not selected or len(set(selected)) != len(selected):
-        raise ValueError(f"Unknown predictor {names!r}. Available: 'mock' or a comma-separated list of "
+        raise ValueError(f"Unknown predictor {names!r}. Available: 'mock', 'fusion' or a comma-separated list of "
                          f"{', '.join(repr(n) for n in TRAINED_MODELS)} (main model first, each once).")
+    model_dir = _model_dir(names, model_dir)
+    predictors: list[Predictor] = [_trained(model_dir, name) for name in selected]
+    return predictors[0] if len(predictors) == 1 else MultiPredictor(predictors)
+
+
+def _model_dir(names: str, model_dir: str | Path | None) -> Path:
     model_dir = model_dir or os.environ.get(MODEL_DIR_ENV)
     if not model_dir:
         raise ValueError(f"predictor {names!r} needs a model directory ({MODEL_DIR_ENV})")
-    predictors: list[Predictor] = []
-    for name in selected:
-        predictor = BundlePredictor(Path(model_dir) / f"{name}.npz")
-        if predictor.kind != name:
-            raise ValueError(f"{name}.npz holds a {predictor.kind!r} model")
-        predictors.append(predictor)
-    return predictors[0] if len(predictors) == 1 else MultiPredictor(predictors)
+    return Path(model_dir)
+
+
+def _trained(model_dir: Path, name: str) -> BundlePredictor:
+    predictor = BundlePredictor(model_dir / f"{name}.npz")
+    if predictor.kind != name:
+        raise ValueError(f"{name}.npz holds a {predictor.kind!r} model")
+    return predictor
