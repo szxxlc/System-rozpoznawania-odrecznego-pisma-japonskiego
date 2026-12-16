@@ -12,8 +12,6 @@ Recenzent porównuje zapis z wzorcem znaku i z diagramem kolejności kresek Kanj
 | **Inny znak** | zapis jest czytelny, ale to inny znak z zestawu 92 klas niż zadany (np. hiragana zamiast katakany) | `verified`, wybrana klasa, do treningu |
 | **Odrzuć** | spełnione jest któreś z kryteriów poniżej | `rejected`, nie do treningu; powód w notatce |
 
-Przy wątpliwościach próbkę się odrzuca. Lepiej stracić jedną poprawną próbkę, niż dodać do treningu błędną etykietę.
-
 ## Kryteria odrzucenia
 
 Przycisk powodu wpisuje do notatki jedno z trzech słów.
