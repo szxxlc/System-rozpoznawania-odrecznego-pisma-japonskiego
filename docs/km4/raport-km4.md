@@ -2,7 +2,62 @@
 
 Stan: 16.12.2026. Projekt MOMO rozpoznaje 92 podstawowe znaki kana (46 hiragana i 46 katakana). Ten etap odpowiada na pytanie, które podejście lepiej rozpoznaje pismo nowych osób: model **online**, czytający trajektorię pisaka (BiLSTM), czy model **offline**, czytający obraz znaku (CNN). Oba modele uczą się i są oceniane na **tych samych próbkach** i przy **tym samym podziale po autorach**.
 
-<!-- TODO (Mateusz, #31): architektura i aplikacja po KM III (co się zmieniło), obieg danych i Human-in-the-Loop (zapis, ocena użytkownika, weryfikacja), prywatność i zasady wykorzystania próbek, instrukcja uruchomienia całości (README). -->
+## Architektura i aplikacja
+
+Architektura z KM III się nie zmieniła: frontend React/Vite/TypeScript, FastAPI z bazą SQLite, wspólny kontrakt `shared` i lokalny moduł ML. Aplikacja działa na Raspberry Pi jako usługa systemd, dostępna przez Cloudflare Tunnel ([wdrożenie](../wdrozenie.md)). Nowe jest to, że backend zamiast atrapy może używać wytrenowanych modeli.
+
+**Zmiany od KM III:**
+- **Modele w aplikacji (#27, #91):** backend liczy CNN, BiLSTM albo ich fuzję samym NumPy, z plików `.npz` wyeksportowanych po treningu, bez TensorFlow. Dzięki temu modele działają na Raspberry Pi. Każda predykcja zapisuje wersję modelu i czas predykcji. Opis ekranów: sekcja 8.
+- **Wersja angielska (#83, #75):** przełącznik PL | EN w nagłówku, angielska treść zgody, instrukcji i zaproszenia. Przy zgodzie zapisuje się język zaakceptowanego tekstu (#82).
+- **Zbieranie danych po zgodzie (#81):** po akceptacji zgody aplikacja przechodzi od razu do zbierania danych.
+- **Panel recenzji:** tryb szybkiej weryfikacji, w którym próbki są pogrupowane według zadanego znaku (#80), oraz eksport zbioru do ZIP z historią eksportów (#79).
+- **Moduł ML:** filtr mikrokresek, ręczny przydział osób do zbiorów (#84), model CNN, ablacje online i całe badanie uruchamiane jednym poleceniem (#88).
+
+Na produkcji wytrenowane modele zostaną włączone po skopiowaniu plików modeli na Raspberry Pi (#87). Do tego czasu wdrożona aplikacja używa atrapy predyktora.
+
+### Obieg danych i Human-in-the-Loop
+
+1. **Zgoda.** Uczestnik akceptuje zgodę (wersja 3, PL lub EN) i dostaje pseudonimowy identyfikator oraz kod uczestnika. Serwer przyjmuje próbkę tylko od osoby z niewycofaną zgodą.
+2. **Zapis.** Trajektoria trafia do bazy przed predykcją, więc błąd modelu nie gubi danych.
+3. **Predykcja i ocena użytkownika (tylko ćwiczenie).** Model rozpoznaje znak, a aplikacja pokazuje wynik. Użytkownik może zaakceptować ocenę „Poprawnie/Niepoprawnie” albo ją zmienić. W zbieraniu danych model nie działa.
+4. **Weryfikacja.** Recenzent w panelu oznacza próbkę jako zweryfikowaną (z faktycznym znakiem) albo odrzuconą z powodem ([kryteria](../weryfikacja-probek.md)). Każda decyzja trafia do historii. Recenzja nie zmienia trajektorii, predykcji ani oceny użytkownika.
+5. **Trening.** Do eksperymentów trafiają tylko próbki zweryfikowane i dopuszczone do treningu. Etykietą jest znak z weryfikacji.
+
+Zadany znak, predykcja, ocena użytkownika i zweryfikowana etykieta są zapisywane osobno. Dzięki temu w KM IV można było zastąpić etykiety z KM III (znak zadany) etykietami z weryfikacji. Panel pozwala też wyszukać próbki, w których użytkownik zmienił ocenę modelu.
+
+Na KM IV ocena użytkownika nie była jeszcze wykorzystana w treningu. Ćwiczenie z prawdziwym modelem będzie dostępne na produkcji dopiero po wdrożeniu modeli, a w zbieraniu danych model celowo nie działa.
+
+### Prywatność i wykorzystanie próbek
+
+- Aplikacja nie zbiera imion, adresów e-mail ani adresów IP. Próbki są powiązane tylko z losowym identyfikatorem, ale traktujemy je jak dane osobowe ([treść zgody](../zgoda.md)).
+- Repozytorium jest publiczne. Baza, kopie zapasowe, eksporty, pliki modeli i wyniki eksperymentów nie trafiają do gita. Trzymamy je na serwerze projektu i na zaszyfrowanych dyskach członków zespołu.
+- Kopia danych do eksperymentów pochodzi z kopii zapasowej albo eksportu z panelu. Autorzy z wycofaną zgodą są pomijani w eksporcie.
+- Raport zawiera tylko wyniki zbiorcze. Wykresy nie pokazują pisma uczestników. Zrzuty ekranu pokazują znaki narysowane skryptem, a nie próbki uczestników.
+- W tekście autorzy występują wyłącznie jako liczby osób w zbiorach, bez identyfikatorów.
+- Dane przechowujemy do 31.12.2027. Uczestnik może wycofać zgodę albo poprosić o usunięcie danych, podając kod uczestnika.
+
+### Uruchomienie
+
+Instrukcja uruchomienia aplikacji na Windows (backend, frontend, testy) jest w [README](../../README.md). Domyślnie aplikacja działa z atrapą predyktora i nie potrzebuje modeli ani danych.
+
+**Aplikacja z modelami.** Pliki `offline_cnn.npz` i `online_bilstm.npz` (eksport: `python -m kana_ml.model_bundle`) należy umieścić w katalogu poza repozytorium i ustawić w `backend/.env`:
+
+```
+KANA_PREDICTOR=fusion
+KANA_MODEL_DIR=C:/sciezka/do/modeli
+KANA_FUSION_WEIGHT=0.9
+```
+
+Zamiast `fusion` można podać jeden model (`offline_cnn` lub `online_bilstm`) albo oba bez fuzji (`offline_cnn,online_bilstm`).
+
+**Powtórzenie badania** (wymaga kopii danych, której nie ma w repozytorium):
+
+```powershell
+.venv/Scripts/python -X utf8 -m kana_ml.pipeline <źródło> --name km4 --label-source verified --assign <id>=val <id>=test ... --same-person <id> <id> --same-person <id> <id> --seeds 1 2 3 4 5 6 7 8 9 10 --ablation-seeds 1 2 3 4 5
+.venv/Scripts/python -X utf8 -m kana_ml.fusion ml/experiments/<badanie> <źródło>
+```
+
+Pierwsze polecenie robi podział, trenuje i ocenia wszystkie modele i tworzy tabele oraz rysunki porównania. Drugie liczy fuzję i dobiera wagę dla aplikacji. Szczegóły: [ML](../../ml/README.md).
 
 ## Eksperymenty i wyniki AI
 
@@ -100,8 +155,6 @@ Oba modele najsłabiej radzą sobie z dotykiem. Kolejność urządzeń jest taka
 
 ### 6. Ablacje
 
-<!-- TODO (Paulina): potwierdzić sformułowanie wniosku. -->
-
 Ablacje porównuje się z seedami 1–5 modelu głównego, których średnia wynosi 78,5% (niższa niż średnia z 10 seedów, 82,3%).
 
 - **Bez `dt`:** 84,1%. Usunięcie informacji o czasie nie pogorszyło wyniku.
@@ -168,8 +221,6 @@ Zrzuty wykonano na lokalnej kopii aplikacji z wdrażanymi modelami (fuzja, waga 
 | ![](telefon-pisanie.png) | ![](telefon-wynik.png) |
 
 ### 9. Interpretacja
-
-<!-- TODO (Paulina): sprawdzić, czy zgadzasz się z tymi hipotezami i ich kolejnością. -->
 
 - **Model offline jest wyraźnie lepszy i stabilniejszy.** Przewaga 13 pp. jest istotna przy każdym seedzie, a rozrzut CNN jest 10 razy mniejszy.
 - **To nie wynika z dostrojenia CNN.** Oba modele mają te same ustawienia treningu i żaden nie był dostrajany. Nie można jednak wykluczyć, że lepiej dobrana architektura online zmniejszyłaby różnicę.
